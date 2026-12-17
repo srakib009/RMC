@@ -424,7 +424,9 @@ private fun RmCallerAppRoot(viewModel: VoxSipViewModel) {
                             onBalanceClick = {
                                 if (amarIpBalance.isLoggedIn) {
                                     openPortalIfExpired = true
-                                    viewModel.refreshAmarIpBalance(allowWebViewFallback = true)
+                                    viewModel.refreshAmarIpBalance(
+                                        allowWebViewFallback = amarIpBalance.balanceText.isNullOrBlank()
+                                    )
                                 } else {
                                     showAmarIpPortal = true
                                 }
@@ -560,7 +562,7 @@ private fun RmCallerAppRoot(viewModel: VoxSipViewModel) {
                     onDismiss = {
                         showAmarIpPortal = false
                         if (amarIpBalance.isLoggedIn && amarIpBalance.balanceText.isNullOrBlank()) {
-                            viewModel.refreshAmarIpBalance(allowWebViewFallback = true)
+                            viewModel.refreshAmarIpBalance(allowWebViewFallback = false)
                         }
                     }
                 )

@@ -94,19 +94,27 @@ class AmarIpBalanceManager(
 
             _state.value = _state.value.copy(isRefreshing = true, statusNote = "Syncing...")
 
-            if (cookieHeader.isNullOrBlank()) {
+            if (cookieHeader.isNullOrBlank() && (cached.amarIpLoggedIn || allowWebViewFallback)) {
                 cookieHeader = readLiveWebViewCookies()
             }
 
+            val startUrl = cached.amarIpPortalUrl
+                ?.takeIf { u ->
+                    val parsed = runCatching { Uri.parse(u) }.getOrNull()
+                    isAllowedAmarIpUri(parsed?.scheme, parsed?.host)
+                }
+                ?: PORTAL_URL
+
             if (!cookieHeader.isNullOrBlank()) {
-                val httpResult = fetchBalanceViaHttps(cookieHeader)
+                val httpResult = fetchBalanceViaHttps(cookieHeader, startUrl)
                 when (httpResult) {
                     is HttpFetchResult.Parsed -> {
                         val finalBalance = httpResult.balance ?: if (httpResult.loggedIn) _state.value.balanceText else null
                         settingsStore.updateAmarIpBalance(
                             balance = finalBalance,
                             loggedIn = httpResult.loggedIn,
-                            cookieHeader = httpResult.mergedCookies ?: cookieHeader
+                            cookieHeader = httpResult.mergedCookies ?: cookieHeader,
+                            portalUrl = httpResult.resolvedUrl
                         )
                         _state.value = AmarIpBalanceState(
                             balanceText = finalBalance,
@@ -150,13 +158,12 @@ class AmarIpBalanceManager(
                 }
             }
 
-            val shouldUseWebView = allowWebViewFallback || cached.amarIpLoggedIn
-            if (shouldUseWebView) {
+            if (allowWebViewFallback) {
                 mainHandler.post {
                     runCatching {
                         val webView = getOrCreateHiddenWebView()
                         scheduleTimeout()
-                        webView.loadUrl(PORTAL_URL)
+                        webView.loadUrl(startUrl)
                     }.onFailure { err ->
                         Log.e(TAG, "Failed to initialize hidden AmarIP WebView", err)
                         cancelTimeout()
@@ -175,15 +182,25 @@ class AmarIpBalanceManager(
         }
     }
 
-    fun onPortalPageEvaluated(balance: String?, loggedIn: Boolean, cookieHeader: String? = null) {
+    fun onPortalPageEvaluated(
+        balance: String?,
+        loggedIn: Boolean,
+        cookieHeader: String? = null,
+        portalUrl: String? = null
+    ) {
         cancelTimeout()
         scope.launch {
             val resolvedCookie = cookieHeader?.takeIf { it.isNotBlank() } ?: readLiveWebViewCookies()
+            val safePortalUrl = portalUrl?.takeIf { u ->
+                val p = runCatching { Uri.parse(u) }.getOrNull()
+                isAllowedAmarIpUri(p?.scheme, p?.host)
+            }
             val finalBalance = balance ?: if (loggedIn) _state.value.balanceText else null
             settingsStore.updateAmarIpBalance(
                 balance = finalBalance,
                 loggedIn = loggedIn,
-                cookieHeader = resolvedCookie
+                cookieHeader = resolvedCookie,
+                portalUrl = safePortalUrl
             )
             _state.value = AmarIpBalanceState(
                 balanceText = finalBalance,
@@ -210,19 +227,23 @@ class AmarIpBalanceManager(
         data class Parsed(
             val balance: String?,
             val loggedIn: Boolean,
-            val mergedCookies: String?
+            val mergedCookies: String?,
+            val resolvedUrl: String?
         ) : HttpFetchResult()
 
         data class Unauthorized(val statusCode: Int) : HttpFetchResult()
         data class NetworkFailure(val reason: String) : HttpFetchResult()
     }
 
-    private fun fetchBalanceViaHttps(initialCookieHeader: String): HttpFetchResult {
+    private fun fetchBalanceViaHttps(
+        initialCookieHeader: String,
+        startUrl: String = PORTAL_URL
+    ): HttpFetchResult {
         val cookieJar = linkedMapOf<String, String>()
         parseCookieHeaderInto(initialCookieHeader, cookieJar)
 
         return try {
-            var currentUrl = PORTAL_URL
+            var currentUrl = startUrl
             var redirects = 0
             while (redirects < 6) {
                 val parsed = Uri.parse(currentUrl)
@@ -232,8 +253,8 @@ class AmarIpBalanceManager(
 
                 val conn = (URL(currentUrl).openConnection() as HttpsURLConnection).apply {
                     instanceFollowRedirects = false
-                    connectTimeout = 9000
-                    readTimeout = 9000
+                    connectTimeout = 8000
+                    readTimeout = 8000
                     requestMethod = "GET"
                     val merged = formatCookieJar(cookieJar)
                     if (merged.isNotBlank()) {
@@ -289,9 +310,29 @@ class AmarIpBalanceManager(
 
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
                 conn.disconnect()
+
+                val metaRedirect = extractMetaRefreshTarget(body)
+                if (metaRedirect != null && redirects < 5) {
+                    val resolved = URL(URL(currentUrl), metaRedirect)
+                    currentUrl = if (resolved.protocol.equals("http", ignoreCase = true) &&
+                        isAllowedAmarIpUri("https", resolved.host)
+                    ) {
+                        URL("https", resolved.host, resolved.file).toString()
+                    } else {
+                        resolved.toString()
+                    }
+                    redirects++
+                    continue
+                }
+
                 val (balance, loggedIn) = extractBalanceFromHtml(body, currentUrl)
                 val mergedHeader = formatCookieJar(cookieJar).takeIf { it.isNotBlank() }
-                return HttpFetchResult.Parsed(balance, loggedIn, mergedHeader)
+                return HttpFetchResult.Parsed(
+                    balance = balance,
+                    loggedIn = loggedIn,
+                    mergedCookies = mergedHeader,
+                    resolvedUrl = if (loggedIn) currentUrl else null
+                )
             }
             HttpFetchResult.NetworkFailure("Too many redirects")
         } catch (t: Throwable) {
@@ -345,12 +386,12 @@ class AmarIpBalanceManager(
             cookieManager.setAcceptThirdPartyCookies(this, true)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
-            settings.databaseEnabled = true
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             settings.loadsImagesAutomatically = false
             settings.blockNetworkImage = true
+            settings.userAgentString = settings.userAgentString.replace("; wv", "")
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val uri = request?.url ?: return true
@@ -376,7 +417,7 @@ class AmarIpBalanceManager(
                             evaluateBalanceFromWebView(view) { balance, loggedIn ->
                                 val isFinalAttempt = idx == delays.lastIndex
                                 if (balance != null || !loggedIn || isFinalAttempt) {
-                                    onPortalPageEvaluated(balance, loggedIn, cookieStr)
+                                    onPortalPageEvaluated(balance, loggedIn, cookieStr, url)
                                 }
                             }
                         }
@@ -461,6 +502,14 @@ class AmarIpBalanceManager(
             return h == "amarip.net" || h.endsWith(".amarip.net")
         }
 
+        internal fun extractMetaRefreshTarget(html: String): String? {
+            val match = Regex(
+                """<meta[^>]+http-equiv\s*=\s*["']?refresh["']?[^>]+content\s*=\s*["']?\s*\d+\s*;\s*url\s*=\s*([^"'>\s]+)""",
+                RegexOption.IGNORE_CASE
+            ).find(html)
+            return match?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() }
+        }
+
         internal fun extractBalanceFromHtml(html: String, url: String = ""): Pair<String?, Boolean> {
             val lowerHtml = html.lowercase(Locale.US)
             val lowerUrl = url.lowercase(Locale.US)
@@ -478,6 +527,14 @@ class AmarIpBalanceManager(
             val amt = extractBalanceFromPageText(strippedText)
             if (amt != null) {
                 return amt to true
+            }
+            val jsonMatch = Regex(
+                """["']?(?:balance|credit|wallet|available_balance)["']?\s*[:=]\s*["']?(-?[0-9]+(?:\.[0-9]{1,4})?)["']?""",
+                RegexOption.IGNORE_CASE
+            ).find(html)?.groupValues?.getOrNull(1)
+            val jsonAmt = jsonMatch?.let { normalizeAmount(it) }
+            if (jsonAmt != null) {
+                return jsonAmt to true
             }
             val isLogin = hasPassword || "login" in lowerUrl || "signin" in lowerUrl
             return null to !isLogin

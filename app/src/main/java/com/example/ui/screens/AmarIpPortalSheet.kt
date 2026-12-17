@@ -44,7 +44,6 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -77,16 +76,20 @@ import com.example.ui.theme.SpaceGroteskFontFamily
 
 private const val TAG_PORTAL = "AmarIpPortalSheet"
 
+private class PortalWebViewHolder {
+    var instance: WebView? = null
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun AmarIpPortalSheet(
     balanceState: AmarIpBalanceState,
-    onPortalEvaluated: (balance: String?, isLoggedIn: Boolean, cookieHeader: String?) -> Unit,
+    onPortalEvaluated: (balance: String?, isLoggedIn: Boolean, cookieHeader: String?, portalUrl: String?) -> Unit,
     onDismiss: () -> Unit
 ) {
     val semantic = LocalVoxSipColors.current
 
-    var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    val webViewHolder = remember { PortalWebViewHolder() }
     var loadProgress by remember { mutableIntStateOf(0) }
     var isLoading by remember { mutableStateOf(true) }
     var currentHost by remember { mutableStateOf("amarip.net") }
@@ -98,33 +101,34 @@ fun AmarIpPortalSheet(
         val host = runCatching { Uri.parse(targetUrl).host }.getOrNull()
         if (!AmarIpBalanceManager.isAllowedAmarIpUri("https", host)) return
 
-        val delays = listOf(350L, 1100L, 2300L)
+        val delays = listOf(250L, 900L, 2000L)
         delays.forEachIndexed { idx, delayMs ->
             view.postDelayed({
                 val cookies = AmarIpBalanceManager.collectCookiesForUrl(targetUrl)
                 AmarIpBalanceManager.evaluateBalanceFromWebView(view) { balance, loggedIn ->
                     val isFinal = idx == delays.lastIndex
                     if (balance != null || !loggedIn || isFinal) {
-                        onPortalEvaluated(balance, loggedIn, cookies)
+                        onPortalEvaluated(balance, loggedIn, cookies, targetUrl)
                     }
                 }
             }, delayMs)
         }
     }
 
-    DisposableEffect(webViewRef) {
+    DisposableEffect(Unit) {
         onDispose {
             runCatching { CookieManager.getInstance().flush() }
-            webViewRef?.let { wv ->
+            webViewHolder.instance?.let { wv ->
                 runCatching { wv.onPause() }
                 runCatching { wv.stopLoading() }
                 runCatching { wv.destroy() }
             }
+            webViewHolder.instance = null
         }
     }
 
     BackHandler {
-        val wv = webViewRef
+        val wv = webViewHolder.instance
         if (wv != null && wv.canGoBack()) {
             wv.goBack()
         } else {
@@ -243,7 +247,7 @@ fun AmarIpPortalSheet(
                             onClick = {
                                 pageError = null
                                 isLoading = true
-                                val wv = webViewRef
+                                val wv = webViewHolder.instance
                                 if (wv != null) {
                                     if (wv.url.isNullOrBlank() || wv.url == "about:blank") {
                                         wv.loadUrl(AmarIpBalanceManager.PORTAL_URL)
@@ -305,7 +309,6 @@ fun AmarIpPortalSheet(
                                     settings.apply {
                                         javaScriptEnabled = true
                                         domStorageEnabled = true
-                                        databaseEnabled = true
                                         mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                                         allowFileAccess = false
                                         allowContentAccess = false
@@ -316,12 +319,13 @@ fun AmarIpPortalSheet(
                                         builtInZoomControls = true
                                         displayZoomControls = false
                                         cacheMode = WebSettings.LOAD_DEFAULT
+                                        userAgentString = userAgentString.replace("; wv", "")
                                     }
 
                                     webChromeClient = object : WebChromeClient() {
                                         override fun onProgressChanged(view: WebView?, newProgress: Int) {
                                             loadProgress = newProgress
-                                            if (newProgress >= 95) {
+                                            if (newProgress >= 85) {
                                                 isLoading = false
                                             }
                                         }
@@ -411,7 +415,7 @@ fun AmarIpPortalSheet(
                                                 val status = errorResponse?.statusCode ?: return
                                                 Log.w(TAG_PORTAL, "Portal HTTP error $status on ${request.url}")
                                                 if (status == 401 || status == 403) {
-                                                    onPortalEvaluated(null, false, null)
+                                                    onPortalEvaluated(null, false, null, null)
                                                 } else if (status >= 500) {
                                                     isLoading = false
                                                     pageError = "AmarIP server returned HTTP $status."
@@ -441,37 +445,15 @@ fun AmarIpPortalSheet(
                                         }
                                     }
 
-                                    webViewRef = this
+                                    webViewHolder.instance = this
                                     onResume()
-                                    post { loadUrl(AmarIpBalanceManager.PORTAL_URL) }
+                                    loadUrl(AmarIpBalanceManager.PORTAL_URL)
                                 }
-                            },
-                            update = { view ->
-                                webViewRef = view
                             },
                             modifier = Modifier
                                 .fillMaxSize()
                                 .testTag("amarip_portal_webview")
                         )
-
-                        if (isLoading && loadProgress < 25 && pageError == null) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(Color.White.copy(alpha = 0.85f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    CircularProgressIndicator(color = semantic.signalCyan)
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    Text(
-                                        text = "Loading AmarIP portal…",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = Color(0xFF1E293B)
-                                    )
-                                }
-                            }
-                        }
 
                         pageError?.let { errMsg ->
                             Box(
@@ -507,7 +489,7 @@ fun AmarIpPortalSheet(
                                         onClick = {
                                             pageError = null
                                             isLoading = true
-                                            webViewRef?.loadUrl(AmarIpBalanceManager.PORTAL_URL)
+                                            webViewHolder.instance?.loadUrl(AmarIpBalanceManager.PORTAL_URL)
                                         },
                                         modifier = Modifier.testTag("amarip_portal_retry_button")
                                     ) {

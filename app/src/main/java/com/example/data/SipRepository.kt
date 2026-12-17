@@ -141,8 +141,12 @@ class SipRepository(
     fun clearSipLogs() = sipEngine.clearLogs()
     fun refreshAmarIpBalance(allowWebViewFallback: Boolean = false) =
         amarIpManager.refreshBalanceInBackground(allowWebViewFallback)
-    fun onAmarIpPortalEvaluated(balance: String?, loggedIn: Boolean, cookieHeader: String? = null) =
-        amarIpManager.onPortalPageEvaluated(balance, loggedIn, cookieHeader)
+    fun onAmarIpPortalEvaluated(
+        balance: String?,
+        loggedIn: Boolean,
+        cookieHeader: String? = null,
+        portalUrl: String? = null
+    ) = amarIpManager.onPortalPageEvaluated(balance, loggedIn, cookieHeader, portalUrl)
 
     suspend fun deleteCallLog(id: Long) = callLogDao.deleteById(id)
     suspend fun clearCallLogs() = callLogDao.clearAll()

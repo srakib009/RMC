@@ -24,7 +24,8 @@ data class VoxSipSettings(
     val amarIpBalance: String? = null,
     val amarIpLoggedIn: Boolean = false,
     val amarIpLastUpdatedMs: Long = 0L,
-    val amarIpCookieHeader: String? = null
+    val amarIpCookieHeader: String? = null,
+    val amarIpPortalUrl: String? = null
 )
 
 class SettingsStore(private val context: Context) {
@@ -35,6 +36,7 @@ class SettingsStore(private val context: Context) {
     private val keyAmarIpLoggedIn = booleanPreferencesKey("amarip_logged_in")
     private val keyAmarIpUpdatedAt = longPreferencesKey("amarip_updated_at")
     private val keyAmarIpCookieEnc = stringPreferencesKey("amarip_cookie_enc")
+    private val keyAmarIpPortalUrl = stringPreferencesKey("amarip_portal_url")
 
     val settings: Flow<VoxSipSettings> = context.dataStore.data.map { prefs ->
         val mode = runCatching {
@@ -49,7 +51,8 @@ class SettingsStore(private val context: Context) {
             amarIpBalance = prefs[keyAmarIpBalance],
             amarIpLoggedIn = prefs[keyAmarIpLoggedIn] ?: false,
             amarIpLastUpdatedMs = prefs[keyAmarIpUpdatedAt] ?: 0L,
-            amarIpCookieHeader = decCookie
+            amarIpCookieHeader = decCookie,
+            amarIpPortalUrl = prefs[keyAmarIpPortalUrl]
         )
     }
 
@@ -68,7 +71,8 @@ class SettingsStore(private val context: Context) {
     suspend fun updateAmarIpBalance(
         balance: String?,
         loggedIn: Boolean,
-        cookieHeader: String? = null
+        cookieHeader: String? = null,
+        portalUrl: String? = null
     ) {
         context.dataStore.edit { prefs ->
             if (balance != null) {
@@ -78,8 +82,14 @@ class SettingsStore(private val context: Context) {
             }
             if (!loggedIn) {
                 prefs.remove(keyAmarIpCookieEnc)
-            } else if (!cookieHeader.isNullOrBlank()) {
-                prefs[keyAmarIpCookieEnc] = CredentialCipher.encrypt(cookieHeader)
+                prefs.remove(keyAmarIpPortalUrl)
+            } else {
+                if (!cookieHeader.isNullOrBlank()) {
+                    prefs[keyAmarIpCookieEnc] = CredentialCipher.encrypt(cookieHeader)
+                }
+                if (!portalUrl.isNullOrBlank()) {
+                    prefs[keyAmarIpPortalUrl] = portalUrl
+                }
             }
             prefs[keyAmarIpLoggedIn] = loggedIn
             prefs[keyAmarIpUpdatedAt] = System.currentTimeMillis()

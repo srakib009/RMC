@@ -248,8 +248,12 @@ class VoxSipViewModel(private val repository: SipRepository) : ViewModel() {
     fun refreshAmarIpBalance(allowWebViewFallback: Boolean = false) =
         repository.refreshAmarIpBalance(allowWebViewFallback)
 
-    fun onAmarIpPortalEvaluated(balance: String?, loggedIn: Boolean, cookieHeader: String? = null) =
-        repository.onAmarIpPortalEvaluated(balance, loggedIn, cookieHeader)
+    fun onAmarIpPortalEvaluated(
+        balance: String?,
+        loggedIn: Boolean,
+        cookieHeader: String? = null,
+        portalUrl: String? = null
+    ) = repository.onAmarIpPortalEvaluated(balance, loggedIn, cookieHeader, portalUrl)
 
     fun playOrPauseRecording(recording: CallRecordingEntity) {
         val cur = _playbackState.value

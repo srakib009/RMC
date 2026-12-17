@@ -125,6 +125,12 @@ class SipProtocolTest {
         val tableHtml = "<html><body><table><tr><td>Available Balance</td><td>Tk. 125.50</td></tr></table></body></html>"
         assertEquals("125.50" to true, AmarIpBalanceManager.extractBalanceFromHtml(tableHtml, "https://amarip.net/panel"))
 
+        val jsonHtml = "<html><script>window.__USER__={\"balance\":\"7.42\"};</script><body></body></html>"
+        assertEquals("7.42" to true, AmarIpBalanceManager.extractBalanceFromHtml(jsonHtml, "https://amarip.net/app"))
+
+        val metaHtml = "<html><head><meta http-equiv=\"refresh\" content=\"0;url=https://amarip.net/dashboard\"></head></html>"
+        assertEquals("https://amarip.net/dashboard", AmarIpBalanceManager.extractMetaRefreshTarget(metaHtml))
+
         val loginHtml = "<html><body><form><input type=\"password\" name=\"pw\"/></form></body></html>"
         assertEquals(null to false, AmarIpBalanceManager.extractBalanceFromHtml(loginHtml, "https://amarip.net/login"))
     }
