@@ -411,7 +411,7 @@ class AmarIpBalanceManager(
                     pendingEvalRunnables.forEach { mainHandler.removeCallbacks(it) }
                     pendingEvalRunnables.clear()
 
-                    val delays = listOf(450L, 1400L, 2600L)
+                    val delays = (1..12).map { it * 1000L }
                     delays.forEachIndexed { idx, delayMs ->
                         val evalTask = Runnable {
                             evaluateBalanceFromWebView(view) { balance, loggedIn ->
@@ -635,20 +635,18 @@ class AmarIpBalanceManager(
                     }
                 }
 
+                // 1. An amount with a currency right after the word "Balance" on the page.
+                Regex(
+                    """\bbalance\b\s*[:\-]?\s*(?:৳|bdt|tk\.?)\s*(-?[0-9][0-9,]*(?:\.[0-9]+)?)""",
+                    RegexOption.IGNORE_CASE
+                ).find(text)?.groupValues?.get(1)?.let { raw ->
+                    normalizeAmount(raw)?.let { return@runCatching it to true }
+                }
+                // 2. Otherwise, a labelled amount inside a balance-like element.
                 for (cand in candidates) {
                     extractBalanceFromPageText(cand)?.let { amt ->
                         return@runCatching amt to true
                     }
-                }
-                for (cand in candidates) {
-                    extractFormattedAmount(cand)?.let { amt ->
-                        return@runCatching amt to true
-                    }
-                }
-
-                val textAmount = extractBalanceFromPageText(text)
-                if (textAmount != null) {
-                    return@runCatching textAmount to true
                 }
 
                 val isLoginPage = hasPassword || "login" in url || "signin" in url
@@ -672,13 +670,6 @@ class AmarIpBalanceManager(
                 }
             }
             return null
-        }
-
-        private fun extractFormattedAmount(snippet: String): String? {
-            val match = Regex("""(-?[0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,4})?|-?[0-9]+(?:[.,][0-9]{1,4})?)""")
-                .find(snippet)?.groupValues?.getOrNull(1)
-                ?: return null
-            return normalizeAmount(match)
         }
 
         private fun normalizeAmount(raw: String): String? {

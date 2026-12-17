@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.LaunchedEffect
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.net.Uri
@@ -97,24 +99,24 @@ fun AmarIpPortalSheet(
     var canGoBack by remember { mutableStateOf(false) }
     var pageError by remember { mutableStateOf<String?>(null) }
 
-    fun scheduleBalanceEvaluations(view: WebView, url: String?) {
-        val targetUrl = url ?: AmarIpBalanceManager.PORTAL_URL
-        val host = runCatching { Uri.parse(targetUrl).host }.getOrNull()
-        if (!AmarIpBalanceManager.isAllowedAmarIpUri("https", host)) return
-
-        val delays = listOf(250L, 900L, 2000L)
-        delays.forEachIndexed { idx, delayMs ->
-            view.postDelayed({
-                if (webViewHolder.isDisposed || webViewHolder.instance !== view) return@postDelayed
-                val cookies = AmarIpBalanceManager.collectCookiesForUrl(targetUrl)
-                AmarIpBalanceManager.evaluateBalanceFromWebView(view) { balance, loggedIn ->
-                    if (webViewHolder.isDisposed) return@evaluateBalanceFromWebView
-                    val isFinal = idx == delays.lastIndex
-                    if (balance != null || !loggedIn || isFinal) {
-                        onPortalEvaluated(balance, loggedIn, cookies, targetUrl)
-                    }
+    // The portal loads its balance after the page "finishes", so keep reading while the sheet is open.
+    LaunchedEffect(Unit) {
+        var lastReported: String? = null
+        while (true) {
+            delay(1000L)
+            val view = webViewHolder.instance ?: continue
+            val url = view.url ?: continue
+            val uri = Uri.parse(url)
+            if (!AmarIpBalanceManager.isAllowedAmarIpUri(uri.scheme, uri.host)) continue
+            AmarIpBalanceManager.evaluateBalanceFromWebView(view) { balance, loggedIn ->
+                if (webViewHolder.isDisposed) return@evaluateBalanceFromWebView
+                val key = balance ?: if (!loggedIn) "logged-out" else null
+                if (key != null && key != lastReported) {
+                    lastReported = key
+                    val cookies = AmarIpBalanceManager.collectCookiesForUrl(url)
+                    onPortalEvaluated(balance, loggedIn, cookies, url)
                 }
-            }, delayMs)
+            }
         }
     }
 
@@ -381,7 +383,6 @@ fun AmarIpPortalSheet(
                                             if (!host.isNullOrBlank()) {
                                                 currentHost = host
                                             }
-                                            scheduleBalanceEvaluations(view, url)
                                         }
 
                                         override fun doUpdateVisitedHistory(
@@ -392,7 +393,6 @@ fun AmarIpPortalSheet(
                                             super.doUpdateVisitedHistory(view, url, isReload)
                                             if (view != null && !isReload) {
                                                 canGoBack = view.canGoBack()
-                                                scheduleBalanceEvaluations(view, url)
                                             }
                                         }
 
