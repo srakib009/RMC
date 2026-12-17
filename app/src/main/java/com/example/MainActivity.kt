@@ -313,11 +313,13 @@ private fun RmCallerAppRoot(viewModel: VoxSipViewModel) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: ROUTE_KEYPAD
 
-    LaunchedEffect(amarIpBalance.isRefreshing, amarIpBalance.isLoggedIn) {
+    LaunchedEffect(amarIpBalance.isRefreshing, amarIpBalance.isLoggedIn, amarIpBalance.statusNote) {
         if (!amarIpBalance.isRefreshing && openPortalIfExpired) {
             openPortalIfExpired = false
             if (!amarIpBalance.isLoggedIn) {
                 showAmarIpPortal = true
+            } else if (amarIpBalance.statusNote in setOf("Network error", "TLS error", "Timeout", "WebView unavailable")) {
+                snackbarHostState.showSnackbar("AmarIP sync failed (${amarIpBalance.statusNote}). Long-press badge to open portal.")
             }
         }
     }
@@ -555,7 +557,12 @@ private fun RmCallerAppRoot(viewModel: VoxSipViewModel) {
                 AmarIpPortalSheet(
                     balanceState = amarIpBalance,
                     onPortalEvaluated = viewModel::onAmarIpPortalEvaluated,
-                    onDismiss = { showAmarIpPortal = false }
+                    onDismiss = {
+                        showAmarIpPortal = false
+                        if (amarIpBalance.isLoggedIn && amarIpBalance.balanceText.isNullOrBlank()) {
+                            viewModel.refreshAmarIpBalance(allowWebViewFallback = true)
+                        }
+                    }
                 )
             }
 

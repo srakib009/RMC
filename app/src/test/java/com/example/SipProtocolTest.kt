@@ -87,6 +87,9 @@ class SipProtocolTest {
     fun amarIpBalanceExtractorHandlesTakaAndBdtFormats() {
         assertEquals("7.42", AmarIpBalanceManager.extractBalanceFromPageText("Account Balance: ৳ 7.42"))
         assertEquals("1250.50", AmarIpBalanceManager.extractBalanceFromPageText("Available Credit BDT 1,250.5"))
+        assertEquals("125.50", AmarIpBalanceManager.extractBalanceFromPageText("Balance (BDT): Tk. 125.50"))
+        assertEquals("340.00", AmarIpBalanceManager.extractBalanceFromPageText("Remaining Balance\n340"))
+        assertEquals("-12.50", AmarIpBalanceManager.extractBalanceFromPageText("Balance: ৳ -12.50"))
         assertEquals("99.00", AmarIpBalanceManager.extractBalanceFromPageText("Wallet: 99 Tk"))
         assertNull(AmarIpBalanceManager.extractBalanceFromPageText("Welcome to AmarIP Login"))
     }
@@ -118,6 +121,9 @@ class SipProtocolTest {
     fun amarIpHtmlParserExtractsBalanceAndDetectsLoginForm() {
         val dashboardHtml = "<html><body><div class='balance'>Balance: &#2547; 42.50</div></body></html>"
         assertEquals("42.50" to true, AmarIpBalanceManager.extractBalanceFromHtml(dashboardHtml, "https://amarip.net/dashboard"))
+
+        val tableHtml = "<html><body><table><tr><td>Available Balance</td><td>Tk. 125.50</td></tr></table></body></html>"
+        assertEquals("125.50" to true, AmarIpBalanceManager.extractBalanceFromHtml(tableHtml, "https://amarip.net/panel"))
 
         val loginHtml = "<html><body><form><input type=\"password\" name=\"pw\"/></form></body></html>"
         assertEquals(null to false, AmarIpBalanceManager.extractBalanceFromHtml(loginHtml, "https://amarip.net/login"))
