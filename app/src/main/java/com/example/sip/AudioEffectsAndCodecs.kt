@@ -1,0 +1,342 @@
+package com.example.sip
+
+import android.content.Context
+import android.media.MediaCodec
+import android.media.MediaCodecList
+import android.media.MediaFormat
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.AutomaticGainControl
+import android.media.audiofx.NoiseSuppressor
+import android.os.Build
+import java.io.File
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+data class AudioEffectsStatus(
+    val aecActive: Boolean = false,
+    val nsActive: Boolean = false,
+    val agcActive: Boolean = false
+)
+
+class VoiceEffectsManager {
+    private var aec: AcousticEchoCanceler? = null
+    private var ns: NoiseSuppressor? = null
+    private var agc: AutomaticGainControl? = null
+
+    fun attachToSession(audioSessionId: Int): AudioEffectsStatus {
+        release()
+        var aecOn = false
+        var nsOn = false
+        var agcOn = false
+
+        runCatching {
+            if (AcousticEchoCanceler.isAvailable()) {
+                aec = AcousticEchoCanceler.create(audioSessionId)?.apply {
+                    enabled = true
+                    aecOn = enabled
+                }
+            }
+        }
+        runCatching {
+            if (NoiseSuppressor.isAvailable()) {
+                ns = NoiseSuppressor.create(audioSessionId)?.apply {
+                    enabled = true
+                    nsOn = enabled
+                }
+            }
+        }
+        runCatching {
+            if (AutomaticGainControl.isAvailable()) {
+                agc = AutomaticGainControl.create(audioSessionId)?.apply {
+                    enabled = true
+                    agcOn = enabled
+                }
+            }
+        }
+        return AudioEffectsStatus(aecActive = aecOn, nsActive = nsOn, agcActive = agcOn)
+    }
+
+    fun release() {
+        runCatching { aec?.release() }
+        runCatching { ns?.release() }
+        runCatching { agc?.release() }
+        aec = null
+        ns = null
+        agc = null
+    }
+}
+
+/**
+ * Software Opus codec bridge using Android MediaCodec (API 29+) with RFC 7845 OpusHead CSD.
+ * Gracefully reports availability so callers can negotiate Opus HD or fall back to G.711.
+ */
+object OpusCodecAvailability {
+    val isSupported: Boolean by lazy {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@lazy false
+        runCatching {
+            val list = MediaCodecList(MediaCodecList.REGULAR_CODECS)
+            val hasEnc = list.codecInfos.any { it.isEncoder && MediaFormat.MIMETYPE_AUDIO_OPUS in it.supportedTypes }
+            val hasDec = list.codecInfos.any { !it.isEncoder && MediaFormat.MIMETYPE_AUDIO_OPUS in it.supportedTypes }
+            hasEnc && hasDec
+        }.getOrDefault(false)
+    }
+}
+
+class OpusStreamCodec {
+    private var encoder: MediaCodec? = null
+    private var decoder: MediaCodec? = null
+    private var started = false
+
+    fun start(): Boolean {
+        if (!OpusCodecAvailability.isSupported) return false
+        return runCatching {
+            val encFormat = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_OPUS, 48000, 1).apply {
+                setInteger(MediaFormat.KEY_BIT_RATE, 24000)
+                setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 4096)
+            }
+            val enc = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_OPUS)
+            enc.configure(encFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            enc.start()
+
+            val opusHead = ByteBuffer.allocate(19).order(ByteOrder.LITTLE_ENDIAN).apply {
+                put("OpusHead".toByteArray(Charsets.US_ASCII))
+                put(1.toByte()) // version
+                put(1.toByte()) // channels
+                putShort(312.toShort()) // pre-skip
+                putInt(48000) // sample rate
+                putShort(0.toShort()) // gain
+                put(0.toByte()) // mapping family
+            }.array()
+
+            val decFormat = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_OPUS, 48000, 1).apply {
+                setByteBuffer("csd-0", ByteBuffer.wrap(opusHead))
+                setByteBuffer("csd-1", ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(6500000L).apply { flip() })
+                setByteBuffer("csd-2", ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(6500000L).apply { flip() })
+            }
+            val dec = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_AUDIO_OPUS)
+            dec.configure(decFormat, null, null, 0)
+            dec.start()
+
+            encoder = enc
+            decoder = dec
+            started = true
+            true
+        }.getOrElse {
+            stop()
+            false
+        }
+    }
+
+    fun encode8kToOpus(pcm8k: ShortArray, count: Int): ByteArray? {
+        val enc = encoder ?: return null
+        if (!started) return null
+        return runCatching {
+            val pcm48k = AudioResampler.upsample8kTo48k(pcm8k, count)
+            val inIdx = enc.dequeueInputBuffer(4000)
+            if (inIdx >= 0) {
+                val inBuf = enc.getInputBuffer(inIdx) ?: return null
+                inBuf.clear()
+                inBuf.order(ByteOrder.LITTLE_ENDIAN)
+                for (s in pcm48k) inBuf.putShort(s)
+                enc.queueInputBuffer(inIdx, 0, pcm48k.size * 2, System.nanoTime() / 1000L, 0)
+            }
+            val info = MediaCodec.BufferInfo()
+            val outIdx = enc.dequeueOutputBuffer(info, 4000)
+            if (outIdx >= 0) {
+                val outBuf = enc.getOutputBuffer(outIdx)
+                val outBytes = if (outBuf != null && info.size > 0) {
+                    ByteArray(info.size).also {
+                        outBuf.position(info.offset)
+                        outBuf.get(it)
+                    }
+                } else null
+                enc.releaseOutputBuffer(outIdx, false)
+                outBytes
+            } else null
+        }.getOrNull()
+    }
+
+    fun decodeOpusTo8k(opusPacket: ByteArray, offset: Int, length: Int): ShortArray? {
+        val dec = decoder ?: return null
+        if (!started) return null
+        return runCatching {
+            val inIdx = dec.dequeueInputBuffer(4000)
+            if (inIdx >= 0) {
+                val inBuf = dec.getInputBuffer(inIdx) ?: return null
+                inBuf.clear()
+                inBuf.put(opusPacket, offset, length)
+                dec.queueInputBuffer(inIdx, 0, length, System.nanoTime() / 1000L, 0)
+            }
+            val info = MediaCodec.BufferInfo()
+            val outIdx = dec.dequeueOutputBuffer(info, 4000)
+            if (outIdx >= 0) {
+                val outBuf = dec.getOutputBuffer(outIdx)
+                val pcm8k = if (outBuf != null && info.size > 0) {
+                    outBuf.position(info.offset)
+                    outBuf.order(ByteOrder.LITTLE_ENDIAN)
+                    val shortCount = info.size / 2
+                    val pcm48k = ShortArray(shortCount) { outBuf.short }
+                    AudioResampler.downsample48kTo8k(pcm48k)
+                } else null
+                dec.releaseOutputBuffer(outIdx, false)
+                pcm8k
+            } else null
+        }.getOrNull()
+    }
+
+    fun stop() {
+        started = false
+        runCatching { encoder?.stop() }
+        runCatching { encoder?.release() }
+        runCatching { decoder?.stop() }
+        runCatching { decoder?.release() }
+        encoder = null
+        decoder = null
+    }
+}
+
+object AudioResampler {
+    fun upsample8kTo48k(pcm8k: ShortArray, count: Int): ShortArray {
+        if (count <= 0) return ShortArray(0)
+        val out = ShortArray(count * 6)
+        for (i in 0 until count) {
+            val cur = pcm8k[i].toInt()
+            val next = if (i + 1 < count) pcm8k[i + 1].toInt() else cur
+            for (step in 0 until 6) {
+                val interpolated = cur + ((next - cur) * step) / 6
+                out[i * 6 + step] = interpolated.toShort()
+            }
+        }
+        return out
+    }
+
+    fun downsample48kTo8k(pcm48k: ShortArray): ShortArray {
+        val outCount = pcm48k.size / 6
+        if (outCount <= 0) return ShortArray(0)
+        return ShortArray(outCount) { i ->
+            var sum = 0
+            val base = i * 6
+            for (j in 0 until 6) {
+                sum += pcm48k[base + j]
+            }
+            (sum / 6).toShort()
+        }
+    }
+
+    fun mixClamp(a: ShortArray, b: ShortArray): ShortArray {
+        val len = maxOf(a.size, b.size)
+        return ShortArray(len) { idx ->
+            val va = if (idx < a.size) a[idx].toInt() else 0
+            val vb = if (idx < b.size) b[idx].toInt() else 0
+            (va + vb).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+        }
+    }
+}
+
+/**
+ * Real-time dual-sided PCM WAV call recorder saved to private app storage.
+ */
+class WavCallRecorder(private val context: Context) {
+    private val lock = Any()
+    private var raf: RandomAccessFile? = null
+    private var outputFile: File? = null
+    private var dataBytesWritten: Int = 0
+    private var startedAtMs: Long = 0L
+    private var peerName: String = ""
+    private var peerUri: String = ""
+
+    val isRecording: Boolean
+        get() = synchronized(lock) { raf != null }
+
+    fun start(peerName: String, peerUri: String): Boolean {
+        synchronized(lock) {
+            if (raf != null) return true
+            return runCatching {
+                val dir = File(context.filesDir, "call_recordings").apply { mkdirs() }
+                val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+                val safePeer = peerName.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(20).ifBlank { "sip" }
+                val file = File(dir, "RM_${safePeer}_$stamp.wav")
+                val handle = RandomAccessFile(file, "rw")
+                handle.write(ByteArray(44)) // reserve WAV header
+                raf = handle
+                outputFile = file
+                dataBytesWritten = 0
+                startedAtMs = System.currentTimeMillis()
+                this.peerName = peerName
+                this.peerUri = peerUri
+                true
+            }.getOrDefault(false)
+        }
+    }
+
+    fun writeMixedFrame(nearEndPcm: ShortArray, farEndPcm: ShortArray) {
+        synchronized(lock) {
+            val handle = raf ?: return
+            val frameLen = maxOf(nearEndPcm.size, farEndPcm.size)
+            if (frameLen == 0) return
+            val bytes = ByteArray(frameLen * 2)
+            for (i in 0 until frameLen) {
+                val near = if (i < nearEndPcm.size) nearEndPcm[i].toInt() else 0
+                val far = if (i < farEndPcm.size) farEndPcm[i].toInt() else 0
+                val mixed = (near + far).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                bytes[i * 2] = (mixed and 0xFF).toByte()
+                bytes[i * 2 + 1] = ((mixed shr 8) and 0xFF).toByte()
+            }
+            runCatching {
+                handle.write(bytes)
+                dataBytesWritten += bytes.size
+            }
+        }
+    }
+
+    fun stop(): CompletedRecording? {
+        synchronized(lock) {
+            val handle = raf ?: return null
+            val file = outputFile ?: return null
+            raf = null
+            outputFile = null
+
+            runCatching {
+                val sampleRate = 8000
+                val channels = 1
+                val bitsPerSample = 16
+                val byteRate = sampleRate * channels * bitsPerSample / 8
+                val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
+                    put("RIFF".toByteArray(Charsets.US_ASCII))
+                    putInt(36 + dataBytesWritten)
+                    put("WAVE".toByteArray(Charsets.US_ASCII))
+                    put("fmt ".toByteArray(Charsets.US_ASCII))
+                    putInt(16) // PCM chunk size
+                    putShort(1.toShort()) // PCM format
+                    putShort(channels.toShort())
+                    putInt(sampleRate)
+                    putInt(byteRate)
+                    putShort((channels * bitsPerSample / 8).toShort())
+                    putShort(bitsPerSample.toShort())
+                    put("data".toByteArray(Charsets.US_ASCII))
+                    putInt(dataBytesWritten)
+                }.array()
+                handle.seek(0)
+                handle.write(header)
+                handle.close()
+            }
+
+            val durationSec = (dataBytesWritten / 16000L).coerceAtLeast(
+                ((System.currentTimeMillis() - startedAtMs) / 1000L).coerceAtLeast(1L)
+            )
+            return CompletedRecording(
+                filePath = file.absolutePath,
+                fileName = file.name,
+                peerName = peerName,
+                peerUri = peerUri,
+                durationSeconds = durationSec,
+                fileSizeBytes = file.length(),
+                timestampMs = startedAtMs
+            )
+        }
+    }
+}
