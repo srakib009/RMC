@@ -78,6 +78,7 @@ private const val TAG_PORTAL = "AmarIpPortalSheet"
 
 private class PortalWebViewHolder {
     var instance: WebView? = null
+    var isDisposed: Boolean = false
 }
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -104,8 +105,10 @@ fun AmarIpPortalSheet(
         val delays = listOf(250L, 900L, 2000L)
         delays.forEachIndexed { idx, delayMs ->
             view.postDelayed({
+                if (webViewHolder.isDisposed || webViewHolder.instance !== view) return@postDelayed
                 val cookies = AmarIpBalanceManager.collectCookiesForUrl(targetUrl)
                 AmarIpBalanceManager.evaluateBalanceFromWebView(view) { balance, loggedIn ->
+                    if (webViewHolder.isDisposed) return@evaluateBalanceFromWebView
                     val isFinal = idx == delays.lastIndex
                     if (balance != null || !loggedIn || isFinal) {
                         onPortalEvaluated(balance, loggedIn, cookies, targetUrl)
@@ -117,6 +120,7 @@ fun AmarIpPortalSheet(
 
     DisposableEffect(Unit) {
         onDispose {
+            webViewHolder.isDisposed = true
             runCatching { CookieManager.getInstance().flush() }
             webViewHolder.instance?.let { wv ->
                 runCatching { wv.onPause() }
