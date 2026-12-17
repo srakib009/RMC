@@ -101,7 +101,8 @@ fun RecentsScreen(
                 Text(
                     text = if (selectedSection == 0) "Recent Calls" else "Call Recordings",
                     style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
                 )
                 if (selectedSection == 0 && logs.isNotEmpty()) {
                     IconButton(

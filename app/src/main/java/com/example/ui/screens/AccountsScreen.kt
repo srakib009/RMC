@@ -110,7 +110,8 @@ fun AccountsScreen(
                     Text(
                         text = "SIP Accounts",
                         style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground
                     )
                     Button(
                         onClick = onAddAccount,
@@ -446,7 +447,8 @@ fun AccountsScreen(
                 Text(
                     text = "Preferences",
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
                 )
             }
 
