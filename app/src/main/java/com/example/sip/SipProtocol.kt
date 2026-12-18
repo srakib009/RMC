@@ -444,20 +444,40 @@ object SipProtocol {
         }
     }
 
+    /**
+     * Local codec preference order used both when we OFFER (buildSdp) and when we pick a codec from a
+     * remote OFFER (parseRemoteSdp). Opus is only offered when the account explicitly prefers it, because
+     * most SIP providers do not support it and offering it adds nothing for G.711-only servers.
+     */
+    fun localCodecPreference(preferredCodec: AudioCodec, opusAvailable: Boolean): List<AudioCodec> =
+        buildList {
+            if (preferredCodec != AudioCodec.OPUS || opusAvailable) add(preferredCodec)
+            if (AudioCodec.PCMU !in this) add(AudioCodec.PCMU)
+            if (AudioCodec.PCMA !in this) add(AudioCodec.PCMA)
+        }
+
+    /**
+     * @param onlyCodec when set (SDP ANSWER or re-INVITE of an established call) advertise exactly this one
+     *        codec, as RFC 3264 requires, so both ends keep sending the same codec.
+     * @param onlyPayloadType payload type to use for [onlyCodec] (echo of the remote's dynamic PT, e.g. Opus).
+     */
     fun buildSdp(
         localIp: String,
         rtpPort: Int,
         preferredCodec: AudioCodec,
         sessionId: Long = System.currentTimeMillis() / 1000L,
         direction: String = "sendrecv",
-        includeOpus: Boolean = true
+        includeOpus: Boolean = true,
+        onlyCodec: AudioCodec? = null,
+        onlyPayloadType: Int? = null
     ): String {
-        val orderedCodecs = buildList {
-            if (preferredCodec != AudioCodec.OPUS || includeOpus) add(preferredCodec)
-            if (includeOpus && AudioCodec.OPUS !in this) add(AudioCodec.OPUS)
-            if (AudioCodec.PCMU !in this) add(AudioCodec.PCMU)
-            if (AudioCodec.PCMA !in this) add(AudioCodec.PCMA)
+        val orderedCodecs = if (onlyCodec != null) {
+            listOf(onlyCodec)
+        } else {
+            localCodecPreference(preferredCodec, includeOpus)
         }
+        fun ptOf(codec: AudioCodec): Int =
+            if (codec == onlyCodec && onlyPayloadType != null) onlyPayloadType else codec.payloadType
         return buildString {
             append("v=0\r\n")
             append("o=RMCaller ").append(sessionId).append(" ").append(sessionId).append(" IN IP4 ").append(localIp).append("\r\n")
@@ -465,12 +485,12 @@ object SipProtocol {
             append("c=IN IP4 ").append(localIp).append("\r\n")
             append("t=0 0\r\n")
             append("m=audio ").append(rtpPort).append(" RTP/AVP ")
-            orderedCodecs.forEach { append(it.payloadType).append(" ") }
+            orderedCodecs.forEach { append(ptOf(it)).append(" ") }
             append("101\r\n")
             orderedCodecs.forEach { codec ->
-                append("a=rtpmap:").append(codec.payloadType).append(" ").append(codec.rtpmap).append("\r\n")
+                append("a=rtpmap:").append(ptOf(codec)).append(" ").append(codec.rtpmap).append("\r\n")
                 if (codec == AudioCodec.OPUS) {
-                    append("a=fmtp:").append(codec.payloadType).append(" minptime=20;useinbandfec=1\r\n")
+                    append("a=fmtp:").append(ptOf(codec)).append(" minptime=20;useinbandfec=1;stereo=0;sprop-stereo=0\r\n")
                 }
             }
             append("a=rtpmap:101 telephone-event/8000\r\n")
@@ -480,7 +500,16 @@ object SipProtocol {
         }
     }
 
-    fun parseRemoteSdp(sdp: String, opusSupported: Boolean = true): RemoteSdp? {
+    /**
+     * @param localPreference null  -> the sender is an SDP ANSWER: take the first supported codec in the remote
+     *                                m= line (that is the answerer's preferred / selected codec).
+     *                        list  -> the sender is an SDP OFFER: pick by OUR preference among what it offers.
+     */
+    fun parseRemoteSdp(
+        sdp: String,
+        opusSupported: Boolean = true,
+        localPreference: List<AudioCodec>? = null
+    ): RemoteSdp? {
         if (sdp.isBlank()) return null
         var ip: String? = null
         var port: Int? = null
@@ -520,15 +549,19 @@ object SipProtocol {
         val validIp = ip ?: return null
         val validPort = port ?: return null
 
-        val opusPt = payloads.firstOrNull { pt ->
-            rtpmap[pt]?.startsWith("opus/") == true
+        val candidates = payloads.mapNotNull { pt ->
+            when {
+                pt == AudioCodec.PCMU.payloadType -> AudioCodec.PCMU to pt
+                pt == AudioCodec.PCMA.payloadType -> AudioCodec.PCMA to pt
+                opusSupported && rtpmap[pt]?.startsWith("opus/") == true -> AudioCodec.OPUS to pt
+                else -> null
+            }
         }
-        val (codec, pt) = when {
-            AudioCodec.PCMU.payloadType in payloads -> AudioCodec.PCMU to AudioCodec.PCMU.payloadType
-            AudioCodec.PCMA.payloadType in payloads -> AudioCodec.PCMA to AudioCodec.PCMA.payloadType
-            opusSupported && opusPt != null -> AudioCodec.OPUS to opusPt
-            else -> AudioCodec.PCMU to AudioCodec.PCMU.payloadType
+        val byLocalPreference = localPreference?.firstNotNullOfOrNull { want ->
+            candidates.firstOrNull { it.first == want }
         }
+        val chosen = byLocalPreference ?: candidates.firstOrNull()
+        val (codec, pt) = chosen ?: (AudioCodec.PCMU to AudioCodec.PCMU.payloadType)
         return RemoteSdp(
             mediaIp = validIp,
             mediaPort = validPort,

@@ -97,9 +97,28 @@ class SipEngine(
         val startedAtMs: Long = System.currentTimeMillis()
     )
 
+    private val lastRtpStatsLogAt = HashMap<String, Long>()
+
     init {
+        rtpEngine.diagnosticLogger = { msg -> appendLog("SYS", msg, "") }
         statsSyncJob = scope.launch {
             rtpEngine.legStats.collect { statsMap ->
+                val nowMs = System.currentTimeMillis()
+                for ((id, st) in statsMap) {
+                    if (st.packetsSent > 0 && nowMs - (lastRtpStatsLogAt[id] ?: 0L) >= 10_000L) {
+                        lastRtpStatsLogAt[id] = nowMs
+                        val total = st.packetsReceived + st.packetsLost
+                        val lossPct = if (total > 0) st.packetsLost * 100.0 / total else 0.0
+                        appendLog(
+                            "SYS",
+                            "RTP ${st.codecName}: tx=${st.packetsSent} rx=${st.packetsReceived} " +
+                                "lost=${st.packetsLost} (${"%.1f".format(lossPct)}%) late=${st.lateDropped} " +
+                                "jitter=${"%.1f".format(st.jitterMs)}ms underruns=${st.underruns} " +
+                                "buf=${st.jitterTargetMs}ms io=${st.ioRateHz}Hz spk-underruns=${st.deviceUnderruns}",
+                            ""
+                        )
+                    }
+                }
                 val effects = rtpEngine.effectsStatus.value
                 val recording = rtpEngine.isRecording.value
                 val recSec = rtpEngine.recordingSeconds.value
@@ -320,7 +339,9 @@ class SipEngine(
                 localIp = localIp,
                 rtpPort = rtpPort,
                 preferredCodec = negotiatedCodec,
-                includeOpus = OpusCodecAvailability.isSupported
+                includeOpus = OpusCodecAvailability.isSupported,
+                onlyCodec = if (dialog.remoteSdp != null) negotiatedCodec else null,
+                onlyPayloadType = dialog.remoteSdp?.negotiatedPayloadType
             )
             val toTag = dialog.toTag ?: SipProtocol.newTag().also { dialog.toTag = it }
 
@@ -606,7 +627,9 @@ class SipEngine(
             rtpPort = dialog.localRtpPort,
             preferredCodec = current.codec,
             direction = sdpDir,
-            includeOpus = OpusCodecAvailability.isSupported
+            includeOpus = OpusCodecAvailability.isSupported,
+            onlyCodec = current.codec,
+            onlyPayloadType = dialog.remoteSdp?.takeIf { it.codec == current.codec }?.negotiatedPayloadType
         )
         val reInvite = SipProtocol.buildInvite(
             account = account,
@@ -753,8 +776,10 @@ class SipEngine(
                         sdpBody = SipProtocol.buildSdp(
                             localIp = localIp,
                             rtpPort = existing.localRtpPort,
-                            preferredCodec = account.preferredCodec,
-                            includeOpus = OpusCodecAvailability.isSupported
+                            preferredCodec = existing.remoteSdp?.codec ?: account.preferredCodec,
+                            includeOpus = OpusCodecAvailability.isSupported,
+                            onlyCodec = existing.remoteSdp?.codec,
+                            onlyPayloadType = existing.remoteSdp?.negotiatedPayloadType
                         )
                     )
                     sendRawSip(ok, "200 OK (re-INVITE)")
@@ -766,7 +791,11 @@ class SipEngine(
                 val peerName = SipProtocol.extractDisplayName(fromHeader) ?: peerUri
                 val toTag = SipProtocol.newTag()
                 val remoteContact = SipProtocol.extractUriFromHeader(req.firstHeader("Contact")) ?: peerUri
-                val remoteSdp = SipProtocol.parseRemoteSdp(req.body, OpusCodecAvailability.isSupported)
+                val remoteSdp = SipProtocol.parseRemoteSdp(
+                    req.body,
+                    OpusCodecAvailability.isSupported,
+                    SipProtocol.localCodecPreference(account.preferredCodec, OpusCodecAvailability.isSupported)
+                )
                 val routes = req.allHeaders("Record-Route").reversed()
 
                 dialogs[callId] = CallDialog(

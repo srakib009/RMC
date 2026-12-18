@@ -50,16 +50,53 @@ class SipProtocolTest {
     @Test
     fun parseRemoteSdpExtractsOpusAndFallbackCodecs() {
         val sdp = SipProtocol.buildSdp("192.168.1.44", 16400, AudioCodec.OPUS, includeOpus = true)
+        // As an SDP answer the first supported codec of the remote m= line wins.
         val parsedOpus = SipProtocol.parseRemoteSdp(sdp, opusSupported = true)
         assertNotNull(parsedOpus)
         assertEquals("192.168.1.44", parsedOpus?.mediaIp)
         assertEquals(16400, parsedOpus?.mediaPort)
-        // G.711 is preferred over Opus when the remote offers both.
-        assertEquals(AudioCodec.PCMU, parsedOpus?.codec)
-        assertEquals(0, parsedOpus?.negotiatedPayloadType)
+        assertEquals(AudioCodec.OPUS, parsedOpus?.codec)
+        assertEquals(111, parsedOpus?.negotiatedPayloadType)
 
         val parsedFallback = SipProtocol.parseRemoteSdp(sdp, opusSupported = false)
         assertEquals(AudioCodec.PCMU, parsedFallback?.codec)
+    }
+
+    @Test
+    fun opusIsOnlyOfferedWhenPreferred() {
+        val sdp = SipProtocol.buildSdp("10.0.0.2", 4000, AudioCodec.PCMA, includeOpus = true)
+        assertTrue(sdp.contains("m=audio 4000 RTP/AVP 8 0 101"))
+        assertTrue(!sdp.contains("opus"))
+    }
+
+    @Test
+    fun answerSdpCarriesSingleNegotiatedCodec() {
+        val sdp = SipProtocol.buildSdp(
+            "10.0.0.2", 4000, AudioCodec.PCMA,
+            onlyCodec = AudioCodec.PCMA, onlyPayloadType = 8
+        )
+        assertTrue(sdp.contains("m=audio 4000 RTP/AVP 8 101"))
+        assertTrue(!sdp.contains("PCMU"))
+    }
+
+    @Test
+    fun remoteOfferIsResolvedByLocalPreference() {
+        val offer = "v=0\r\nc=IN IP4 1.2.3.4\r\nm=audio 5000 RTP/AVP 0 8 101\r\n" +
+            "a=rtpmap:0 PCMU/8000\r\na=rtpmap:8 PCMA/8000\r\n"
+        val prefA = SipProtocol.localCodecPreference(AudioCodec.PCMA, false)
+        assertEquals(AudioCodec.PCMA, SipProtocol.parseRemoteSdp(offer, false, prefA)?.codec)
+        val prefU = SipProtocol.localCodecPreference(AudioCodec.PCMU, false)
+        assertEquals(AudioCodec.PCMU, SipProtocol.parseRemoteSdp(offer, false, prefU)?.codec)
+        // Answer semantics: remote order wins.
+        assertEquals(AudioCodec.PCMU, SipProtocol.parseRemoteSdp(offer, false)?.codec)
+    }
+
+    @Test
+    fun alawDecodeMatchesItuReferenceValues() {
+        // Reference values from the ITU-T G.711 A-law table (verified against audioop.alaw2lin).
+        val decoded = G711Codec.decode(byteArrayOf(0x00, 0x2A, 0x55, 0xD5.toByte(), 0xAA.toByte()), 0, 5, AudioCodec.PCMA)
+        val expected = intArrayOf(-5504, -32256, -8, 8, 32256)
+        for (i in expected.indices) assertEquals(expected[i], decoded[i].toInt())
     }
 
     @Test

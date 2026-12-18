@@ -19,10 +19,20 @@ import java.util.Locale
 data class AudioEffectsStatus(
     val aecActive: Boolean = false,
     val nsActive: Boolean = false,
-    val agcActive: Boolean = false
+    val agcActive: Boolean = false,
+    val report: String = ""
 )
 
 class VoiceEffectsManager {
+    companion object {
+        // The VOICE_COMMUNICATION source already applies the device's own tuned processing on most phones.
+        // AEC and NS are attached when available. AGC is OFF by default: on top of the platform processing it
+        // tends to pump up the noise floor (audible as hiss). Flip to true only for A/B testing.
+        const val ENABLE_AEC = true
+        const val ENABLE_NS = true
+        const val ENABLE_AGC = false
+    }
+
     private var aec: AcousticEchoCanceler? = null
     private var ns: NoiseSuppressor? = null
     private var agc: AutomaticGainControl? = null
@@ -32,32 +42,31 @@ class VoiceEffectsManager {
         var aecOn = false
         var nsOn = false
         var agcOn = false
+        val aecAvail = runCatching { AcousticEchoCanceler.isAvailable() }.getOrDefault(false)
+        val nsAvail = runCatching { NoiseSuppressor.isAvailable() }.getOrDefault(false)
+        val agcAvail = runCatching { AutomaticGainControl.isAvailable() }.getOrDefault(false)
 
-        runCatching {
-            if (AcousticEchoCanceler.isAvailable()) {
-                aec = AcousticEchoCanceler.create(audioSessionId)?.apply {
-                    enabled = true
-                    aecOn = enabled
-                }
+        if (ENABLE_AEC && aecAvail) runCatching {
+            aec = AcousticEchoCanceler.create(audioSessionId)?.apply {
+                enabled = true
+                aecOn = enabled
             }
         }
-        runCatching {
-            if (NoiseSuppressor.isAvailable()) {
-                ns = NoiseSuppressor.create(audioSessionId)?.apply {
-                    enabled = true
-                    nsOn = enabled
-                }
+        if (ENABLE_NS && nsAvail) runCatching {
+            ns = NoiseSuppressor.create(audioSessionId)?.apply {
+                enabled = true
+                nsOn = enabled
             }
         }
-        runCatching {
-            if (AutomaticGainControl.isAvailable()) {
-                agc = AutomaticGainControl.create(audioSessionId)?.apply {
-                    enabled = true
-                    agcOn = enabled
-                }
+        if (ENABLE_AGC && agcAvail) runCatching {
+            agc = AutomaticGainControl.create(audioSessionId)?.apply {
+                enabled = true
+                agcOn = enabled
             }
         }
-        return AudioEffectsStatus(aecActive = aecOn, nsActive = nsOn, agcActive = agcOn)
+        val report = "Audio effects: AEC avail=$aecAvail on=$aecOn, NS avail=$nsAvail on=$nsOn, " +
+            "AGC avail=$agcAvail on=$agcOn"
+        return AudioEffectsStatus(aecActive = aecOn, nsActive = nsOn, agcActive = agcOn, report = report)
     }
 
     fun release() {
@@ -114,8 +123,8 @@ class OpusStreamCodec {
 
             val decFormat = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_OPUS, 48000, 1).apply {
                 setByteBuffer("csd-0", ByteBuffer.wrap(opusHead))
-                setByteBuffer("csd-1", ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(6500000L).apply { flip() })
-                setByteBuffer("csd-2", ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(6500000L).apply { flip() })
+                setByteBuffer("csd-1", ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(6500000L).apply { flip() })   // codec delay: 312 samples = 6.5 ms
+                setByteBuffer("csd-2", ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(80000000L).apply { flip() }) // seek pre-roll 80 ms
             }
             val dec = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_AUDIO_OPUS)
             dec.configure(decFormat, null, null, 0)
@@ -145,8 +154,13 @@ class OpusStreamCodec {
                 enc.queueInputBuffer(inIdx, 0, pcm48k.size * 2, System.nanoTime() / 1000L, 0)
             }
             val info = MediaCodec.BufferInfo()
-            val outIdx = enc.dequeueOutputBuffer(info, 4000)
-            if (outIdx >= 0) {
+            var outIdx = enc.dequeueOutputBuffer(info, 4000)
+            // Never put the encoder's codec-config (OpusHead) blob on the wire as an RTP payload.
+            if (outIdx >= 0 && (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
+                enc.releaseOutputBuffer(outIdx, false)
+                outIdx = enc.dequeueOutputBuffer(info, 4000)
+            }
+            if (outIdx >= 0 && (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
                 val outBuf = enc.getOutputBuffer(outIdx)
                 val outBytes = if (outBuf != null && info.size > 0) {
                     ByteArray(info.size).also {
@@ -196,6 +210,73 @@ class OpusStreamCodec {
         runCatching { decoder?.release() }
         encoder = null
         decoder = null
+    }
+}
+
+/** Shared 63-tap windowed-sinc low-pass (fc 3.8 kHz @ 16 kHz): flat to 3.4 kHz, -43 dB at 4.2 kHz. */
+internal object Fir16kTaps {
+    const val N = 63
+    val h: FloatArray by lazy {
+        val fc = 3800.0 / 16000.0
+        val t = DoubleArray(N) { n ->
+            val m = n - (N - 1) / 2.0
+            val sinc = if (m == 0.0) 2.0 * fc else Math.sin(2.0 * Math.PI * fc * m) / (Math.PI * m)
+            val w = 0.54 - 0.46 * Math.cos(2.0 * Math.PI * n / (N - 1))
+            sinc * w
+        }
+        val sum = t.sum()
+        FloatArray(N) { (t[it] / sum).toFloat() }
+    }
+}
+
+/** 16 kHz -> 8 kHz with proper anti-alias filtering. Stateful: one instance per stream. 2*out.size in -> out.size out. */
+class FirDecimator2 {
+    private val n = Fir16kTaps.N
+    private val h = Fir16kTaps.h
+    private val hist = FloatArray(n - 1)
+    private var ext = FloatArray(0)
+
+    fun process(input: ShortArray, output: ShortArray) {
+        val outCount = output.size
+        val inCount = outCount * 2
+        if (ext.size != hist.size + inCount) ext = FloatArray(hist.size + inCount)
+        System.arraycopy(hist, 0, ext, 0, hist.size)
+        for (i in 0 until inCount) ext[hist.size + i] = input[i].toFloat()
+        for (i in 0 until outCount) {
+            val base = 2 * i + n - 1
+            var acc = 0f
+            for (k in 0 until n) acc += h[k] * ext[base - k]
+            output[i] = acc.toInt().coerceIn(-32768, 32767).toShort()
+        }
+        System.arraycopy(ext, inCount, hist, 0, hist.size)
+    }
+}
+
+/** 8 kHz -> 16 kHz (polyphase, gain 2). Stateful: one instance per stream. input.size in -> 2*input.size out. */
+class FirInterpolator2 {
+    private val n = Fir16kTaps.N
+    private val h = Fir16kTaps.h
+    private val m = (n + 1) / 2
+    private val hist = FloatArray(m - 1)
+    private var ext = FloatArray(0)
+
+    fun process(input: ShortArray, output: ShortArray) {
+        val inCount = input.size
+        if (ext.size != hist.size + inCount) ext = FloatArray(hist.size + inCount)
+        System.arraycopy(hist, 0, ext, 0, hist.size)
+        for (i in 0 until inCount) ext[hist.size + i] = input[i].toFloat()
+        for (i in 0 until inCount) {
+            val base = i + m - 1
+            var even = 0f
+            var odd = 0f
+            for (j in 0 until m) {
+                even += h[2 * j] * ext[base - j]
+                if (2 * j + 1 < n) odd += h[2 * j + 1] * ext[base - j]
+            }
+            output[2 * i] = (2f * even).toInt().coerceIn(-32768, 32767).toShort()
+            output[2 * i + 1] = (2f * odd).toInt().coerceIn(-32768, 32767).toShort()
+        }
+        System.arraycopy(ext, inCount, hist, 0, hist.size)
     }
 }
 

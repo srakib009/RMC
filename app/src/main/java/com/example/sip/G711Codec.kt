@@ -22,13 +22,13 @@ object G711Codec {
         val sign = aVal and 0x80
         val exponent = (aVal and 0x70) shr 4
         var sample = (aVal and 0x0F) shl 4
-        if (exponent != 0) {
-            sample += 0x100
+        if (exponent == 0) {
+            sample += 8
+        } else {
+            // ITU-T G.711 A-law: the +8 rounding bias must be applied BEFORE the segment shift.
+            sample += 0x108
+            if (exponent > 1) sample = sample shl (exponent - 1)
         }
-        if (exponent > 1) {
-            sample = sample shl (exponent - 1)
-        }
-        sample += 8
         if (sign != 0) sample.toShort() else (-sample).toShort()
     }
 
