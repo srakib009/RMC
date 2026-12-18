@@ -100,6 +100,37 @@ class RtpAudioEngine(private val context: Context) {
         }
     }
 
+    /** Collects incoming audio and hands it out in steady 20 ms frames, so network jitter doesn't cause repeats or gaps. */
+    private class JitterBuffer {
+        private val lock = Any()
+        private var data = ShortArray(0)
+        private var primed = false
+
+        fun push(frame: ShortArray) = synchronized(lock) {
+            data += frame
+            if (data.size > MAX_SAMPLES) data = data.copyOfRange(data.size - MAX_SAMPLES, data.size)
+        }
+
+        fun pop(n: Int): ShortArray? = synchronized(lock) {
+            if (!primed) {
+                if (data.size < PRIME_SAMPLES) return@synchronized null
+                primed = true
+            }
+            if (data.size < n) {
+                primed = false
+                return@synchronized null
+            }
+            val out = data.copyOf(n)
+            data = data.copyOfRange(n, data.size)
+            out
+        }
+
+        private companion object {
+            const val PRIME_SAMPLES = 480  // wait for 60 ms before playing
+            const val MAX_SAMPLES = 1600   // never hold more than 200 ms
+        }
+    }
+
     private class RtpLeg(
         val callId: String,
         val socket: DatagramSocket,
@@ -114,7 +145,7 @@ class RtpAudioEngine(private val context: Context) {
         var rtpTimestamp: Long = SecureRandom().nextInt().toLong() and 0xFFFFFFFFL,
         val ssrc: Int = SecureRandom().nextInt(),
         val opusCodec: OpusStreamCodec? = null,
-        @Volatile var latestFarPcm: ShortArray = ShortArray(160),
+        val jitter: JitterBuffer = JitterBuffer(),
         @Volatile var lastRxAtMs: Long = 0L,
         var recvJob: Job? = null
     )
@@ -552,9 +583,13 @@ class RtpAudioEngine(private val context: Context) {
                 // Mix far-end audio for speaker playback (and call recording)
                 val farMix = ShortArray(frameSamples)
                 val now = System.currentTimeMillis()
+                val farFrames = HashMap<String, ShortArray>()
                 for (leg in activeLegs) {
-                    if (now - leg.lastRxAtMs < 150) {
-                        val far = leg.latestFarPcm
+                    leg.jitter.pop(frameSamples)?.let { farFrames[leg.callId] = it }
+                }
+                for (leg in activeLegs) {
+                    val far = farFrames[leg.callId]
+                    if (far != null) {
                         for (i in 0 until minOf(frameSamples, far.size)) {
                             farMix[i] = (farMix[i].toInt() + far[i].toInt())
                                 .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
@@ -575,8 +610,8 @@ class RtpAudioEngine(private val context: Context) {
                     val txPcm = if (isConferenceMode && activeLegs.size > 1) {
                         val mixed = ShortArray(frameSamples) { idx -> nearPcm[idx] }
                         for (other in activeLegs) {
-                            if (other.callId != leg.callId && now - other.lastRxAtMs < 150) {
-                                val otherFar = other.latestFarPcm
+                            val otherFar = farFrames[other.callId]
+                            if (other.callId != leg.callId && otherFar != null) {
                                 for (i in 0 until minOf(frameSamples, otherFar.size)) {
                                     mixed[i] = (mixed[i].toInt() + otherFar[i].toInt())
                                         .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
@@ -589,10 +624,14 @@ class RtpAudioEngine(private val context: Context) {
                         nearPcm
                     }
 
-                    val encoded = when (leg.codec) {
+                    val encoded: ByteArray? = when (leg.codec) {
                         AudioCodec.OPUS -> leg.opusCodec?.encode8kToOpus(txPcm, frameSamples)
-                            ?: G711Codec.encode(txPcm, frameSamples, AudioCodec.PCMU)
                         AudioCodec.PCMU, AudioCodec.PCMA -> G711Codec.encode(txPcm, frameSamples, leg.codec)
+                    }
+                    if (encoded == null) {
+                        // Never send PCMU bytes under an Opus payload type; skip this frame instead.
+                        leg.rtpTimestamp = (leg.rtpTimestamp + 960) and 0xFFFFFFFFL
+                        continue
                     }
                     val packet = buildRtpPacket(
                         payloadType = leg.payloadType,
@@ -649,7 +688,7 @@ class RtpAudioEngine(private val context: Context) {
                                     else -> null
                                 }
                                 if (decoded != null && decoded.isNotEmpty()) {
-                                    leg.latestFarPcm = decoded
+                                    leg.jitter.push(decoded)
                                     leg.lastRxAtMs = System.currentTimeMillis()
                                     leg.packetsReceived += 1
                                 }

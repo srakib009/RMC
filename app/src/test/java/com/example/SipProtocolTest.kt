@@ -54,8 +54,9 @@ class SipProtocolTest {
         assertNotNull(parsedOpus)
         assertEquals("192.168.1.44", parsedOpus?.mediaIp)
         assertEquals(16400, parsedOpus?.mediaPort)
-        assertEquals(AudioCodec.OPUS, parsedOpus?.codec)
-        assertEquals(111, parsedOpus?.negotiatedPayloadType)
+        // G.711 is preferred over Opus when the remote offers both.
+        assertEquals(AudioCodec.PCMU, parsedOpus?.codec)
+        assertEquals(0, parsedOpus?.negotiatedPayloadType)
 
         val parsedFallback = SipProtocol.parseRemoteSdp(sdp, opusSupported = false)
         assertEquals(AudioCodec.PCMU, parsedFallback?.codec)

@@ -524,9 +524,9 @@ object SipProtocol {
             rtpmap[pt]?.startsWith("opus/") == true
         }
         val (codec, pt) = when {
-            opusSupported && opusPt != null -> AudioCodec.OPUS to opusPt
             AudioCodec.PCMU.payloadType in payloads -> AudioCodec.PCMU to AudioCodec.PCMU.payloadType
             AudioCodec.PCMA.payloadType in payloads -> AudioCodec.PCMA to AudioCodec.PCMA.payloadType
+            opusSupported && opusPt != null -> AudioCodec.OPUS to opusPt
             else -> AudioCodec.PCMU to AudioCodec.PCMU.payloadType
         }
         return RemoteSdp(
