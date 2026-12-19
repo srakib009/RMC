@@ -29,6 +29,7 @@ class SipCallService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var observerJob: Job? = null
+    private var lastPostedKey: Triple<String, CallPhase, Boolean>? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -62,17 +63,22 @@ class SipCallService : Service() {
             return START_NOT_STICKY
         }
 
-        val primary = calls.firstOrNull()
+        val primary = calls.firstOrNull { it.phase == CallPhase.ACTIVE } ?: calls.firstOrNull()
         val title = if (calls.size > 1) "RM Caller Conference (${calls.size})"
         else primary?.peerDisplayName ?: getString(R.string.app_name)
 
+        val isPrimaryActive = primary?.phase == CallPhase.ACTIVE
         val notification = buildNotification(
             peerName = title,
             subtitle = when (primary?.phase) {
                 CallPhase.INCOMING_RINGING, CallPhase.OUTGOING_DIALING, CallPhase.OUTGOING_RINGING ->
                     getString(R.string.call_notification_ringing)
                 else -> getString(R.string.call_notification_ongoing)
-            }
+            },
+            useChronometer = isPrimaryActive,
+            chronometerWhenMs = if (isPrimaryActive) {
+                System.currentTimeMillis() - (primary?.durationSeconds ?: 0L) * 1000L
+            } else null
         )
 
         runCatching {
@@ -96,7 +102,6 @@ class SipCallService : Service() {
                     if (currentCalls.isEmpty()) {
                         stopSelfSafely()
                     } else {
-                        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                         val active = currentCalls.firstOrNull { it.phase == CallPhase.ACTIVE } ?: currentCalls.first()
                         val header = if (currentCalls.size > 1 && repo.isConferenceMode.value) {
                             "Conference (${currentCalls.size} participants)"
@@ -105,17 +110,30 @@ class SipCallService : Service() {
                         } else {
                             active.peerDisplayName
                         }
+                        val postKey = Triple(header, active.phase, active.isRecording)
+                        if (postKey == lastPostedKey) return@collect
+                        lastPostedKey = postKey
+
+                        val isActive = active.phase == CallPhase.ACTIVE
                         val statusText = when (active.phase) {
                             CallPhase.INCOMING_RINGING -> "Incoming SIP call..."
                             CallPhase.OUTGOING_DIALING, CallPhase.OUTGOING_RINGING -> "Calling..."
                             CallPhase.ON_HOLD -> "On Hold • ${formatDuration(active.durationSeconds)}"
-                            CallPhase.ACTIVE -> buildString {
-                                append("In Call • ").append(formatDuration(active.durationSeconds))
-                                if (active.isRecording) append(" • REC")
-                            }
+                            CallPhase.ACTIVE -> if (active.isRecording) "In Call • REC" else "In Call"
                             else -> active.statusNote
                         }
-                        nm.notify(NOTIFICATION_ID, buildNotification(header, statusText))
+                        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                        nm.notify(
+                            NOTIFICATION_ID,
+                            buildNotification(
+                                peerName = header,
+                                subtitle = statusText,
+                                useChronometer = isActive,
+                                chronometerWhenMs = if (isActive) {
+                                    System.currentTimeMillis() - active.durationSeconds * 1000L
+                                } else null
+                            )
+                        )
                     }
                 }
             }
@@ -126,6 +144,7 @@ class SipCallService : Service() {
     private fun stopSelfSafely() {
         observerJob?.cancel()
         observerJob = null
+        lastPostedKey = null
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -149,7 +168,12 @@ class SipCallService : Service() {
         }
     }
 
-    private fun buildNotification(peerName: String, subtitle: String): Notification {
+    private fun buildNotification(
+        peerName: String,
+        subtitle: String,
+        useChronometer: Boolean = false,
+        chronometerWhenMs: Long? = null
+    ): Notification {
         val openIntent = PendingIntent.getActivity(
             this,
             0,
@@ -171,6 +195,15 @@ class SipCallService : Service() {
             .setContentTitle(peerName)
             .setContentText(subtitle)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setUsesChronometer(useChronometer)
+            .setShowWhen(useChronometer)
+            .apply {
+                if (useChronometer && chronometerWhenMs != null) {
+                    setWhen(chronometerWhenMs)
+                }
+            }
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setContentIntent(openIntent)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, getString(R.string.action_end_call), endIntent)

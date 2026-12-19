@@ -38,6 +38,7 @@ import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Dialpad
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhoneInTalk
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -69,6 +70,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.sip.RegistrationState
 import com.example.sip.SipRegistrationStatus
+import com.example.ui.FrequentNumber
 import com.example.ui.components.MicrophonePermissionBanner
 import com.example.ui.theme.LocalVoxSipColors
 
@@ -96,7 +98,8 @@ fun KeypadScreen(
     onToggleUriMode: () -> Unit,
     onCallClick: () -> Unit,
     onOpenAccountLogin: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    frequentNumbers: List<FrequentNumber> = emptyList()
 ) {
     val semantic = LocalVoxSipColors.current
     val isRegistered = registrationStatus.state == RegistrationState.REGISTERED
@@ -105,255 +108,371 @@ fun KeypadScreen(
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = 20.dp),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.TopCenter
     ) {
-        val bannerOverhead =
-            (if (!hasMicPermission) 92.dp else 0.dp) +
-                (if (!hasAccounts) 168.dp else 0.dp)
-        val hintOverhead = if (hasAccounts && !isRegistered) 26.dp else 0.dp
-        val availableForDialer = maxHeight - bannerOverhead - 20.dp
-        val dialerChrome = 54.dp + 18.dp + (14.dp * 3) + 20.dp + 66.dp + hintOverhead
+        val hintOverhead = if (hasAccounts && !isRegistered) 24.dp else 0.dp
+        val minTopZone = if (!hasAccounts || !hasMicPermission) 136.dp else 112.dp
+        val middleZoneHeight = 66.dp
+        val rowSpacing = if (maxHeight < 580.dp) 10.dp else 12.dp
+        val colSpacing = if (maxWidth < 350.dp) 12.dp else 16.dp
+        val callButtonSize = if (maxHeight < 580.dp) 56.dp else 62.dp
+        val bottomChrome = (rowSpacing * 3) + 14.dp + callButtonSize + hintOverhead + 12.dp
 
-        val maxKeyFromHeight = (availableForDialer - dialerChrome) / 4f
-        val maxKeyFromWidth = (maxWidth.coerceAtMost(420.dp) - 32.dp) / 3f
-        val keySize = minOf(maxKeyFromHeight, maxKeyFromWidth).coerceIn(56.dp, 70.dp)
-        val isCompact = keySize < 62.dp
-        val rowSpacing = if (isCompact) 11.dp else 14.dp
-        val colSpacing = if (isCompact) 14.dp else 16.dp
-        val needsScroll = availableForDialer < (keySize * 4 + rowSpacing * 3 + 150.dp)
+        val maxKeyFromHeight = (maxHeight - minTopZone - middleZoneHeight - bottomChrome) / 4f
+        val maxKeyFromWidth = (maxWidth.coerceAtMost(420.dp) - (colSpacing * 2) - 8.dp) / 3f
+        val keySize = minOf(maxKeyFromHeight, maxKeyFromWidth).coerceIn(52.dp, 62.dp)
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 420.dp)
-                .then(if (needsScroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                .padding(vertical = 8.dp),
+                .widthIn(max = 420.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            AnimatedVisibility(
-                visible = !hasMicPermission,
-                enter = fadeIn(tween(200)),
-                exit = fadeOut(tween(160))
+            // A) TOP zone: takes all leftover space — "Frequent" section (+ permission/onboarding banners)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = 6.dp, bottom = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                MicrophonePermissionBanner(
-                    onRequestPermission = onRequestMicPermission,
-                    modifier = Modifier.padding(bottom = 10.dp)
-                )
-            }
+                AnimatedVisibility(
+                    visible = !hasMicPermission,
+                    enter = fadeIn(tween(200)),
+                    exit = fadeOut(tween(160))
+                ) {
+                    MicrophonePermissionBanner(onRequestPermission = onRequestMicPermission)
+                }
 
-            AnimatedVisibility(
-                visible = !hasAccounts,
-                enter = fadeIn(tween(200)),
-                exit = fadeOut(tween(160))
-            ) {
-                SipOnboardingCard(
-                    onAddAccount = onOpenAccountLogin,
-                    modifier = Modifier.padding(bottom = 10.dp)
-                )
-            }
+                AnimatedVisibility(
+                    visible = !hasAccounts,
+                    enter = fadeIn(tween(200)),
+                    exit = fadeOut(tween(160))
+                ) {
+                    SipOnboardingCard(onAddAccount = onOpenAccountLogin)
+                }
 
-            // Push the dialer block smoothly into the center-to-lower zone
-            if (!needsScroll) {
-                Spacer(modifier = Modifier.weight(1f))
-            } else {
-                Spacer(modifier = Modifier.height(8.dp))
-            }
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Frequent",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 2.dp, top = 2.dp)
+                    )
 
-            // Borderless number display with subtle '@' toggle (left) and backspace (right)
-            AnimatedContent(
-                targetState = isUriMode,
-                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
-                label = "dial_input_mode"
-            ) { uriMode ->
-                if (uriMode) {
-                    OutlinedTextField(
-                        value = dialInput,
-                        onValueChange = onDialInputChange,
-                        label = { Text("SIP URI or Extension") },
-                        placeholder = { Text("e.g. 1002 or alice@sip.linphone.org") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        textStyle = MaterialTheme.typography.titleMedium,
-                        trailingIcon = {
-                            IconButton(onClick = onToggleUriMode) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Dialpad,
-                                    contentDescription = "Switch to numeric keypad",
-                                    modifier = Modifier.size(20.dp)
+                    if (frequentNumbers.isEmpty()) {
+                        Text(
+                            text = "Your most called numbers will appear here",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                            modifier = Modifier.padding(start = 2.dp, top = 2.dp)
+                        )
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            frequentNumbers.take(3).forEachIndexed { index, item ->
+                                FrequentNumberCard(
+                                    item = item,
+                                    onClick = { onDialInputChange(item.number) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("frequent_number_card_$index")
                                 )
                             }
-                        },
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Uri,
-                            imeAction = ImeAction.Go
+                            repeat((3 - frequentNumbers.size).coerceAtLeast(0)) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+
+            // B) MIDDLE zone: fixed height borderless number display directly above the keypad
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(middleZoneHeight),
+                contentAlignment = Alignment.Center
+            ) {
+                AnimatedContent(
+                    targetState = isUriMode,
+                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                    label = "dial_input_mode"
+                ) { uriMode ->
+                    if (uriMode) {
+                        OutlinedTextField(
+                            value = dialInput,
+                            onValueChange = onDialInputChange,
+                            placeholder = { Text("SIP URI or extension") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            textStyle = MaterialTheme.typography.titleMedium,
+                            trailingIcon = {
+                                IconButton(onClick = onToggleUriMode) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Dialpad,
+                                        contentDescription = "Switch to numeric keypad",
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            },
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Uri,
+                                imeAction = ImeAction.Go
+                            ),
+                            keyboardActions = KeyboardActions(onGo = { onCallClick() }),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("sip_uri_input")
+                        )
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(
+                                onClick = onToggleUriMode,
+                                modifier = Modifier.testTag("toggle_uri_keyboard_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AlternateEmail,
+                                    contentDescription = "Enter SIP URI",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+
+                            Text(
+                                text = dialInput,
+                                style = MaterialTheme.typography.headlineLarge.copy(
+                                    fontSize = when {
+                                        dialInput.length > 15 -> 22.sp
+                                        dialInput.length > 11 -> 26.sp
+                                        else -> 32.sp
+                                    },
+                                    fontWeight = FontWeight.Normal,
+                                    fontFeatureSettings = "tnum",
+                                    letterSpacing = 0.5.sp
+                                ),
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 4.dp)
+                            )
+
+                            Box(
+                                modifier = Modifier.size(48.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                androidx.compose.animation.AnimatedVisibility(
+                                    visible = dialInput.isNotEmpty(),
+                                    enter = fadeIn(tween(140)),
+                                    exit = fadeOut(tween(110))
+                                ) {
+                                    DialBackspaceButton(
+                                        onBackspace = onBackspace,
+                                        onClear = onClear
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            // C) BOTTOM zone: fixed-size 4x3 keypad + round green call button anchored above nav bar
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(rowSpacing),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    DIAL_KEYS.forEach { row ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(colSpacing, Alignment.CenterHorizontally),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            row.forEach { key ->
+                                DialPadKeyButton(
+                                    digit = key.digit,
+                                    subLabel = key.sub,
+                                    keySize = keySize,
+                                    onClick = { onAppendChar(key.digit) },
+                                    onLongClick = if (key.digit == '0') {
+                                        { onAppendChar('+') }
+                                    } else null
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                if (!hasAccounts) {
+                    Button(
+                        onClick = onOpenAccountLogin,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
                         ),
-                        keyboardActions = KeyboardActions(onGo = { onCallClick() }),
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("sip_uri_input")
+                            .height(50.dp)
+                            .widthIn(min = 192.dp)
+                            .testTag("call_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Login,
+                            contentDescription = null,
+                            modifier = Modifier.size(19.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Login SIP Account",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                } else {
+                    val callInteraction = remember { MutableInteractionSource() }
+                    val isCallPressed by callInteraction.collectIsPressedAsState()
+                    val callScale by animateFloatAsState(
+                        targetValue = if (isCallPressed) 0.95f else 1f,
+                        animationSpec = tween(100),
+                        label = "call_btn_scale"
+                    )
+                    val callEnabled = dialInput.isNotBlank() && isRegistered
+
+                    Surface(
+                        onClick = onCallClick,
+                        enabled = callEnabled,
+                        shape = CircleShape,
+                        color = if (callEnabled) semantic.signalGreen else semantic.signalGreen.copy(alpha = 0.32f),
+                        contentColor = Color.White,
+                        shadowElevation = if (callEnabled) 2.dp else 0.dp,
+                        interactionSource = callInteraction,
+                        modifier = Modifier
+                            .size(callButtonSize)
+                            .scale(callScale)
+                            .testTag("call_button")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Call,
+                                contentDescription = stringResource(R.string.action_call),
+                                tint = if (callEnabled) Color.White else Color.White.copy(alpha = 0.65f),
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                    }
+
+                    if (!isRegistered) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Connect your SIP line above to place calls",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FrequentNumberCard(
+    item: FrequentNumber,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val semantic = LocalVoxSipColors.current
+    val isName = item.title != item.number && item.title.any { it.isLetter() }
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.96f else 1f,
+        animationSpec = tween(100),
+        label = "freq_card_scale"
+    )
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        color = semantic.glassSurface,
+        border = BorderStroke(0.6.dp, semantic.cardBorder),
+        interactionSource = interactionSource,
+        modifier = modifier.scale(scale)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isName) {
+                    Text(
+                        text = item.title.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 } else {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(
-                            onClick = onToggleUriMode,
-                            modifier = Modifier.testTag("toggle_uri_keyboard_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AlternateEmail,
-                                contentDescription = "Enter SIP URI",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-
-                        Text(
-                            text = dialInput,
-                            style = MaterialTheme.typography.headlineLarge.copy(
-                                fontSize = when {
-                                    dialInput.length > 15 -> 22.sp
-                                    dialInput.length > 11 -> 26.sp
-                                    else -> 32.sp
-                                },
-                                fontWeight = FontWeight.Normal,
-                                fontFeatureSettings = "tnum",
-                                letterSpacing = 0.5.sp
-                            ),
-                            color = MaterialTheme.colorScheme.onBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = 4.dp)
-                        )
-
-                        Box(
-                            modifier = Modifier.size(48.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            androidx.compose.animation.AnimatedVisibility(
-                                visible = dialInput.isNotEmpty(),
-                                enter = fadeIn(tween(140)),
-                                exit = fadeOut(tween(110))
-                            ) {
-                                DialBackspaceButton(
-                                    onBackspace = onBackspace,
-                                    onClear = onClear
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(if (isCompact) 12.dp else 18.dp))
-
-            // Compact 3x4 round tonal keypad
-            Column(
-                verticalArrangement = Arrangement.spacedBy(rowSpacing),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                DIAL_KEYS.forEach { row ->
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(colSpacing, Alignment.CenterHorizontally),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        row.forEach { key ->
-                            DialPadKeyButton(
-                                digit = key.digit,
-                                subLabel = key.sub,
-                                keySize = keySize,
-                                onClick = { onAppendChar(key.digit) },
-                                onLongClick = if (key.digit == '0') {
-                                    { onAppendChar('+') }
-                                } else null
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(if (isCompact) 16.dp else 22.dp))
-
-            if (!hasAccounts) {
-                Button(
-                    onClick = onOpenAccountLogin,
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ),
-                    modifier = Modifier
-                        .height(52.dp)
-                        .widthIn(min = 192.dp)
-                        .testTag("call_button")
-                ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.Login,
+                        imageVector = Icons.Rounded.Person,
                         contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.size(20.dp)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Login SIP Account",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            } else {
-                val callInteraction = remember { MutableInteractionSource() }
-                val isCallPressed by callInteraction.collectIsPressedAsState()
-                val callScale by animateFloatAsState(
-                    targetValue = if (isCallPressed) 0.95f else 1f,
-                    animationSpec = tween(100),
-                    label = "call_btn_scale"
-                )
-                val callEnabled = dialInput.isNotBlank() && isRegistered
-
-                Surface(
-                    onClick = onCallClick,
-                    enabled = callEnabled,
-                    shape = CircleShape,
-                    color = if (callEnabled) semantic.signalGreen else semantic.signalGreen.copy(alpha = 0.32f),
-                    contentColor = Color.White,
-                    shadowElevation = if (callEnabled) 2.dp else 0.dp,
-                    interactionSource = callInteraction,
-                    modifier = Modifier
-                        .size(66.dp)
-                        .scale(callScale)
-                        .testTag("call_button")
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.Call,
-                            contentDescription = stringResource(R.string.action_call),
-                            tint = if (callEnabled) Color.White else Color.White.copy(alpha = 0.65f),
-                            modifier = Modifier.size(28.dp)
-                        )
-                    }
-                }
-
-                if (!isRegistered) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Connect your SIP line above to place calls",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
                 }
             }
-
-            if (!needsScroll) {
-                Spacer(modifier = Modifier.weight(0.28f))
-            } else {
-                Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+            if (isName) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = item.number,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
             }
         }
     }
@@ -376,7 +495,7 @@ private fun DialPadKeyButton(
         animationSpec = tween(100),
         label = "dial_key_scale_$digit"
     )
-    val digitFontSize = if (keySize < 62.dp) 23.sp else 26.sp
+    val digitFontSize = if (keySize < 56.dp) 21.sp else 24.sp
 
     Box(
         modifier = Modifier
@@ -399,7 +518,7 @@ private fun DialPadKeyButton(
         ) {
             Text(
                 text = digit.toString(),
-                style = MaterialTheme.typography.headlineSmall.copy(
+                style = MaterialTheme.typography.titleLarge.copy(
                     fontWeight = FontWeight.Normal,
                     fontSize = digitFontSize,
                     lineHeight = digitFontSize
@@ -409,8 +528,8 @@ private fun DialPadKeyButton(
             Text(
                 text = subLabel.ifEmpty { " " },
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 10.sp,
-                    letterSpacing = 1.sp,
+                    fontSize = 9.5.sp,
+                    letterSpacing = 0.8.sp,
                     lineHeight = 11.sp
                 ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
@@ -453,16 +572,16 @@ private fun SipOnboardingCard(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
         border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
         modifier = modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(34.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center

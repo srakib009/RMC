@@ -74,6 +74,7 @@ import com.example.service.SipCallService
 import com.example.sip.RegistrationState
 import com.example.sip.SipAccountConfig
 import com.example.ui.VoxSipViewModel
+import com.example.ui.computeFrequentNumbers
 import com.example.ui.components.GlassBackdrop
 import com.example.ui.components.RmCallerSplashScreen
 import com.example.ui.components.SipStatusTopBar
@@ -161,12 +162,21 @@ private fun RmCallerAppRoot(viewModel: VoxSipViewModel) {
     val audioRouteState by viewModel.audioRouteState.collectAsStateWithLifecycle()
     val sipLogs by viewModel.sipLogs.collectAsStateWithLifecycle()
     val callLogs by viewModel.filteredCallLogs.collectAsStateWithLifecycle()
+    val allCallLogs by (context.applicationContext as VoxSipApplication)
+        .repository.callLogs.collectAsStateWithLifecycle(initialValue = emptyList())
     val recordings by viewModel.callRecordings.collectAsStateWithLifecycle()
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
     val recentFilter by viewModel.recentFilter.collectAsStateWithLifecycle()
     val contacts by viewModel.filteredContacts.collectAsStateWithLifecycle()
     val phoneContacts by viewModel.filteredPhoneContacts.collectAsStateWithLifecycle()
     val contactNames by viewModel.contactNames.collectAsStateWithLifecycle()
+    val frequentNumbers = remember(allCallLogs, contactNames) {
+        computeFrequentNumbers(
+            logs = allCallLogs,
+            nameFor = { contactNames.nameFor(it) },
+            limit = 3
+        )
+    }
     val isLoadingPhoneContacts by viewModel.isLoadingPhoneContacts.collectAsStateWithLifecycle()
     val contactSearch by viewModel.contactSearchQuery.collectAsStateWithLifecycle()
     val dialInput by viewModel.dialInput.collectAsStateWithLifecycle()
@@ -458,7 +468,8 @@ private fun RmCallerAppRoot(viewModel: VoxSipViewModel) {
                                     onOpenAccountLogin = {
                                         editingAccount = null
                                         showAccountEditor = true
-                                    }
+                                    },
+                                    frequentNumbers = frequentNumbers
                                 )
                             }
 
