@@ -1,13 +1,21 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +31,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.CallMerge
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
@@ -57,7 +66,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -74,9 +82,7 @@ import com.example.sip.ActiveCallState
 import com.example.sip.AudioOutputRoute
 import com.example.sip.AudioRouteState
 import com.example.sip.CallPhase
-import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalVoxSipColors
-import com.example.ui.theme.SpaceGroteskFontFamily
 
 @Composable
 fun ActiveCallOverlay(
@@ -124,19 +130,15 @@ fun ActiveCallOverlay(
     val pulse = rememberInfiniteTransition(label = "call_pulse")
     val ringScale by pulse.animateFloat(
         initialValue = 1f,
-        targetValue = 1.16f,
-        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        targetValue = 1.14f,
+        animationSpec = infiniteRepeatable(tween(950), RepeatMode.Reverse),
         label = "call_ring_scale"
     )
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(semantic.callHeroGradientTop, semantic.callHeroGradientBottom)
-                )
-            )
+            .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(horizontal = 20.dp, vertical = 16.dp),
@@ -145,11 +147,11 @@ fun ActiveCallOverlay(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 480.dp),
+                .widthIn(max = 460.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Top Telemetry + Audio Optimization + Recording Status
+            // Top call status chips + avatar + caller info
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -157,23 +159,21 @@ fun ActiveCallOverlay(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = Color.White.copy(alpha = 0.08f),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
+                        color = MaterialTheme.colorScheme.surfaceVariant
                     ) {
-                        val aecTag = if (primaryCall.echoCancellationActive) " • AEC" else ""
-                        val nsTag = if (primaryCall.noiseSuppressionActive) " • NS" else ""
+                        val aecTag = if (primaryCall.echoCancellationActive) " · AEC" else ""
+                        val nsTag = if (primaryCall.noiseSuppressionActive) " · NS" else ""
                         Text(
-                            text = "${primaryCall.codec.name} • ${primaryCall.transport.label}$aecTag$nsTag",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                            color = Color(0xFFCBD5E1),
+                            text = "${primaryCall.codec.name} · ${primaryCall.transport.label}$aecTag$nsTag",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         )
                     }
                     if (audioRouteState.activeRoute == AudioOutputRoute.BLUETOOTH) {
                         Surface(
                             shape = CircleShape,
-                            color = semantic.signalCyan.copy(alpha = 0.2f),
-                            border = BorderStroke(1.dp, semantic.signalCyan.copy(alpha = 0.7f))
+                            color = MaterialTheme.colorScheme.primaryContainer
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -182,14 +182,14 @@ fun ActiveCallOverlay(
                                 Icon(
                                     imageVector = Icons.Rounded.BluetoothAudio,
                                     contentDescription = null,
-                                    tint = semantic.signalCyan,
-                                    modifier = Modifier.size(12.dp)
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(13.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = audioRouteState.bluetoothDeviceName ?: "Bluetooth",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -199,8 +199,7 @@ fun ActiveCallOverlay(
                     if (isRecording) {
                         Surface(
                             shape = CircleShape,
-                            color = semantic.signalRed.copy(alpha = 0.22f),
-                            border = BorderStroke(1.dp, semantic.signalRed)
+                            color = semantic.signalRed.copy(alpha = 0.14f)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -215,20 +214,18 @@ fun ActiveCallOverlay(
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
                                     text = "REC ${formatCallTimer(recordingSeconds)}",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                    color = Color.White
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = semantic.signalRed
                                 )
                             }
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(28.dp))
 
-                // Avatar / Conference Badge
+                // Clean tonal avatar with gentle pulse while ringing
                 Box(contentAlignment = Alignment.Center) {
                     val isRinging = primaryCall.phase == CallPhase.INCOMING_RINGING ||
                         primaryCall.phase == CallPhase.OUTGOING_RINGING ||
@@ -236,76 +233,73 @@ fun ActiveCallOverlay(
                     if (isRinging) {
                         Box(
                             modifier = Modifier
-                                .size(110.dp)
+                                .size(116.dp)
                                 .scale(ringScale)
                                 .clip(CircleShape)
-                                .background(semantic.signalCyan.copy(alpha = 0.18f))
+                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
                         )
                     }
                     Box(
                         modifier = Modifier
-                            .size(90.dp)
+                            .size(96.dp)
                             .clip(CircleShape)
-                            .background(
-                                Brush.linearGradient(listOf(semantic.signalCyan, semantic.signalGreen))
-                            ),
+                            .background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
                         if (isConferenceMode) {
                             Icon(
                                 imageVector = Icons.Rounded.Groups,
                                 contentDescription = "Conference Call",
-                                tint = Color.White,
-                                modifier = Modifier.size(42.dp)
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(44.dp)
                             )
                         } else {
                             Text(
                                 text = primaryCall.peerDisplayName.take(2).uppercase(),
-                                style = MaterialTheme.typography.headlineMedium.copy(fontFamily = SpaceGroteskFontFamily),
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(18.dp))
 
                 Text(
-                    text = if (isConferenceMode) "Conference (${calls.size} Active)" else primaryCall.peerDisplayName,
-                    style = MaterialTheme.typography.displayMedium.copy(
-                        fontFamily = SpaceGroteskFontFamily,
-                        fontSize = 28.sp
-                    ),
-                    color = Color.White,
+                    text = if (isConferenceMode) "Conference (${calls.size} active)" else primaryCall.peerDisplayName,
+                    style = MaterialTheme.typography.displayMedium.copy(fontSize = 28.sp),
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center
                 )
-                Spacer(modifier = Modifier.height(3.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = if (isConferenceMode) {
-                        calls.joinToString(" • ") { it.peerDisplayName }
+                        calls.joinToString(" · ") { it.peerDisplayName }
                     } else {
                         primaryCall.peerUri
                     },
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 12.sp
-                    ),
-                    color = Color(0xFF94A3B8),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = when (primaryCall.phase) {
                         CallPhase.ACTIVE -> formatCallTimer(primaryCall.durationSeconds)
-                        CallPhase.ON_HOLD -> "On Hold • ${formatCallTimer(primaryCall.durationSeconds)}"
+                        CallPhase.ON_HOLD -> "On hold · ${formatCallTimer(primaryCall.durationSeconds)}"
                         else -> primaryCall.statusNote
                     },
-                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = JetBrainsMonoFontFamily),
-                    color = if (primaryCall.phase == CallPhase.ACTIVE) semantic.signalGreen else semantic.signalCyan
+                    style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                    color = when (primaryCall.phase) {
+                        CallPhase.ACTIVE -> semantic.signalGreen
+                        CallPhase.ON_HOLD -> semantic.signalAmber
+                        else -> MaterialTheme.colorScheme.primary
+                    }
                 )
             }
 
@@ -316,25 +310,25 @@ fun ActiveCallOverlay(
             ) {
                 if (incomingWaiting != null && calls.size > 1) {
                     Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = Color.White.copy(alpha = 0.12f),
-                        border = BorderStroke(1.dp, semantic.signalGreen),
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(1.dp, semantic.signalGreen.copy(alpha = 0.5f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
-                            modifier = Modifier.padding(12.dp),
+                            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Incoming Call Waiting",
+                                    text = "Incoming call waiting",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = semantic.signalGreen
                                 )
                                 Text(
                                     text = incomingWaiting.peerDisplayName,
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = Color.White,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1
                                 )
                             }
@@ -353,32 +347,32 @@ fun ActiveCallOverlay(
                         calls.filter { it.phase != CallPhase.INCOMING_RINGING }.forEach { leg ->
                             Surface(
                                 onClick = { if (!isConferenceMode && leg.isHeld) onSwapToCall(leg.callId) },
-                                shape = MaterialTheme.shapes.small,
-                                color = if (!leg.isHeld) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.06f),
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (!leg.isHeld) MaterialTheme.colorScheme.surfaceContainerHigh else semantic.glassSurface,
                                 border = BorderStroke(
-                                    1.dp,
-                                    if (!leg.isHeld) semantic.signalGreen.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.15f)
+                                    0.8.dp,
+                                    if (!leg.isHeld) semantic.signalGreen.copy(alpha = 0.5f) else semantic.cardBorder
                                 ),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
                                         text = leg.peerDisplayName,
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = Color.White,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.weight(1f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = if (isConferenceMode) "In Conference" else if (leg.isHeld) "On Hold (Tap to Swap)" else "Active",
+                                        text = if (isConferenceMode) "In conference" else if (leg.isHeld) "On hold · Tap to swap" else "Active",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (!leg.isHeld) semantic.signalGreen else semantic.signalAmber
                                     )
-                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
                                     IconButton(onClick = { onEndCall(leg.callId) }) {
                                         Icon(
                                             imageVector = Icons.Rounded.Close,
@@ -395,7 +389,11 @@ fun ActiveCallOverlay(
             }
 
             // Optional In-Call DTMF Pad
-            AnimatedVisibility(visible = showInCallDtmf && !(calls.size == 1 && primaryCall.phase == CallPhase.INCOMING_RINGING)) {
+            AnimatedVisibility(
+                visible = showInCallDtmf && !(calls.size == 1 && primaryCall.phase == CallPhase.INCOMING_RINGING),
+                enter = fadeIn(tween(200)) + expandVertically(tween(220)),
+                exit = fadeOut(tween(150)) + shrinkVertically(tween(180))
+            ) {
                 InCallDtmfGrid(onSendDtmf = onSendDtmf)
             }
 
@@ -404,7 +402,7 @@ fun ActiveCallOverlay(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 24.dp),
+                        .padding(bottom = 28.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -413,53 +411,73 @@ fun ActiveCallOverlay(
                             onClick = { onDecline(primaryCall.callId) },
                             shape = CircleShape,
                             color = semantic.signalRed,
-                            modifier = Modifier.size(74.dp).testTag("decline_call_button")
+                            shadowElevation = 2.dp,
+                            modifier = Modifier.size(72.dp).testTag("decline_call_button")
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Rounded.CallEnd, contentDescription = stringResource(R.string.action_decline), tint = Color.White, modifier = Modifier.size(32.dp))
+                                Icon(
+                                    imageVector = Icons.Rounded.CallEnd,
+                                    contentDescription = stringResource(R.string.action_decline),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(30.dp)
+                                )
                             }
                         }
                         Spacer(modifier = Modifier.height(8.dp))
-                        Text(stringResource(R.string.action_decline), color = Color.White)
+                        Text(
+                            text = stringResource(R.string.action_decline),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Surface(
                             onClick = { onAnswer(primaryCall.callId) },
                             shape = CircleShape,
                             color = semantic.signalGreen,
-                            modifier = Modifier.size(74.dp).testTag("answer_call_button")
+                            shadowElevation = 2.dp,
+                            modifier = Modifier.size(72.dp).testTag("answer_call_button")
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Rounded.Call, contentDescription = stringResource(R.string.action_answer), tint = Color.White, modifier = Modifier.size(32.dp))
+                                Icon(
+                                    imageVector = Icons.Rounded.Call,
+                                    contentDescription = stringResource(R.string.action_answer),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(30.dp)
+                                )
                             }
                         }
                         Spacer(modifier = Modifier.height(8.dp))
-                        Text(stringResource(R.string.action_answer), color = Color.White)
+                        Text(
+                            text = stringResource(R.string.action_answer),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
                     }
                 }
             } else {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier = Modifier.padding(bottom = 12.dp)
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                    modifier = Modifier.padding(bottom = 16.dp)
                 ) {
                     if (canMerge) {
                         Button(
                             onClick = onMergeConference,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = semantic.signalCyan,
-                                contentColor = Color(0xFF031A26)
-                            ),
                             shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            ),
                             modifier = Modifier.testTag("merge_conference_button")
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.CallMerge, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.action_merge_calls), fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.action_merge_calls))
                         }
                     }
 
-                    // Row 1: Mute, Keypad, Audio Output (Earpiece / Speaker / Bluetooth)
+                    // Row 1: Mute, Keypad, Audio Output
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceEvenly
@@ -493,8 +511,8 @@ fun ActiveCallOverlay(
                             icon = routeIcon,
                             label = routeLabel,
                             active = audioRouteState.activeRoute != AudioOutputRoute.EARPIECE,
-                            activeColor = if (audioRouteState.activeRoute == AudioOutputRoute.BLUETOOTH) semantic.signalCyan else Color.White,
-                            activeIconTint = if (audioRouteState.activeRoute == AudioOutputRoute.BLUETOOTH) Color(0xFF031A26) else Color(0xFF0F172A),
+                            activeColor = MaterialTheme.colorScheme.primaryContainer,
+                            activeIconTint = MaterialTheme.colorScheme.onPrimaryContainer,
                             onClick = { showAudioRoutePicker = true },
                             testTag = "audio_route_button"
                         )
@@ -546,11 +564,24 @@ fun ActiveCallOverlay(
                         )
                     }
 
+                    val endInteraction = remember { MutableInteractionSource() }
+                    val isEndPressed by endInteraction.collectIsPressedAsState()
+                    val endScale by animateFloatAsState(
+                        targetValue = if (isEndPressed) 0.94f else 1f,
+                        animationSpec = tween(120),
+                        label = "end_btn_scale"
+                    )
+
                     Surface(
                         onClick = { if (calls.size > 1) onEndAllCalls() else onEndCall(primaryCall.callId) },
                         shape = CircleShape,
                         color = semantic.signalRed,
-                        modifier = Modifier.size(68.dp).testTag("end_call_button")
+                        shadowElevation = 2.dp,
+                        interactionSource = endInteraction,
+                        modifier = Modifier
+                            .size(72.dp)
+                            .scale(endScale)
+                            .testTag("end_call_button")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
@@ -597,39 +628,51 @@ private fun CallControlPill(
     icon: ImageVector,
     label: String,
     active: Boolean,
-    activeColor: Color = Color.White,
-    activeIconTint: Color = Color(0xFF0F172A),
+    activeColor: Color = MaterialTheme.colorScheme.primaryContainer,
+    activeIconTint: Color = MaterialTheme.colorScheme.onPrimaryContainer,
     onClick: () -> Unit,
     testTag: String
 ) {
+    val bgColor by animateColorAsState(
+        targetValue = if (active) activeColor else MaterialTheme.colorScheme.surfaceVariant,
+        animationSpec = tween(200),
+        label = "call_ctrl_bg_$testTag"
+    )
+    val iconColor by animateColorAsState(
+        targetValue = if (active) activeIconTint else MaterialTheme.colorScheme.onSurface,
+        animationSpec = tween(200),
+        label = "call_ctrl_fg_$testTag"
+    )
+
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Surface(
             onClick = onClick,
             shape = CircleShape,
-            color = if (active) activeColor else Color.White.copy(alpha = 0.11f),
-            border = BorderStroke(1.dp, if (active) activeColor else Color.White.copy(alpha = 0.18f)),
-            modifier = Modifier.size(56.dp).testTag(testTag)
+            color = bgColor,
+            modifier = Modifier.size(58.dp).testTag(testTag)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = icon,
                     contentDescription = label,
-                    tint = if (active) activeIconTint else Color.White,
+                    tint = iconColor,
                     modifier = Modifier.size(24.dp)
                 )
             }
         }
-        Spacer(modifier = Modifier.height(5.dp))
+        Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = Color(0xFFCBD5E1)
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
         )
     }
 }
 
 @Composable
 private fun InCallDtmfGrid(onSendDtmf: (Char) -> Unit) {
+    val semantic = LocalVoxSipColors.current
     val rows = listOf(
         listOf('1', '2', '3'),
         listOf('4', '5', '6'),
@@ -638,20 +681,19 @@ private fun InCallDtmfGrid(onSendDtmf: (Char) -> Unit) {
     )
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         rows.forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 row.forEach { ch ->
                     Surface(
                         onClick = { onSendDtmf(ch) },
                         shape = CircleShape,
-                        color = Color.White.copy(alpha = 0.12f),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
-                        modifier = Modifier.size(52.dp)
+                        color = semantic.dialpadKeyBg,
+                        modifier = Modifier.size(54.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(
                                 text = ch.toString(),
-                                style = MaterialTheme.typography.titleLarge.copy(fontFamily = SpaceGroteskFontFamily),
-                                color = Color.White
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }

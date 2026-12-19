@@ -4,45 +4,45 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-// Dark Glassmorphism Telecom Palette
-val DarkBackground = Color(0xFF060B14)
-val DarkSurface = Color(0xFF0D1524)
-val DarkSurfaceVariant = Color(0xFF152035)
-val DarkSurfaceContainerHigh = Color(0xFF1D2B44)
-val DarkOutline = Color(0xFF2C3E5C)
+// Clean Material 3 / Google Phone — Dark Neutral Palette (#121212 grey, not blue-black)
+val DarkBackground = Color(0xFF121212)
+val DarkSurface = Color(0xFF121212)
+val DarkSurfaceVariant = Color(0xFF202124)
+val DarkSurfaceContainerHigh = Color(0xFF2C2D30)
+val DarkOutline = Color(0xFF3C4043)
 
-val CyanPrimaryDark = Color(0xFF38BDF8)
-val OnCyanDark = Color(0xFF031A26)
-val CyanContainerDark = Color(0xFF0C4A6E)
-val OnCyanContainerDark = Color(0xFFE0F2FE)
+val BluePrimaryDark = Color(0xFFA8C7FA)
+val OnBlueDark = Color(0xFF062E6F)
+val BlueContainerDark = Color(0xFF1F3B66)
+val OnBlueContainerDark = Color(0xFFD3E3FD)
 
-val EmeraldSecondaryDark = Color(0xFF10B981)
-val OnEmeraldDark = Color(0xFF022C22)
-val EmeraldContainerDark = Color(0xFF064E3B)
-val OnEmeraldContainerDark = Color(0xFFD1FAE5)
+val GreenSecondaryDark = Color(0xFF81C995)
+val OnGreenDark = Color(0xFF073B1A)
+val GreenContainerDark = Color(0xFF163D24)
+val OnGreenContainerDark = Color(0xFFC4EED0)
 
-val IndigoTertiaryDark = Color(0xFF818CF8)
-val ErrorCrimsonDark = Color(0xFFEF4444)
+val IndigoTertiaryDark = Color(0xFFA8C7FA)
+val ErrorRedDark = Color(0xFFF28B82)
 
-// Light Glassmorphism Telecom Palette
-val LightBackground = Color(0xFFEEF4FB)
-val LightSurface = Color(0xFFF8FBFF)
-val LightSurfaceVariant = Color(0xFFE2ECF8)
-val LightSurfaceContainerHigh = Color(0xFFD3E1F4)
-val LightOutline = Color(0xFFBBD0E8)
+// Clean Material 3 / Google Phone — Light Neutral Palette
+val LightBackground = Color(0xFFFFFFFF)
+val LightSurface = Color(0xFFFFFFFF)
+val LightSurfaceVariant = Color(0xFFF1F3F4)
+val LightSurfaceContainerHigh = Color(0xFFE8EAED)
+val LightOutline = Color(0xFFDADCE0)
 
-val CyanPrimaryLight = Color(0xFF0284C7)
-val OnCyanLight = Color(0xFFFFFFFF)
-val CyanContainerLight = Color(0xFFE0F2FE)
-val OnCyanContainerLight = Color(0xFF0C4A6E)
+val BluePrimaryLight = Color(0xFF0B57D0)
+val OnBlueLight = Color(0xFFFFFFFF)
+val BlueContainerLight = Color(0xFFD3E3FD)
+val OnBlueContainerLight = Color(0xFF041E49)
 
-val EmeraldSecondaryLight = Color(0xFF059669)
-val OnEmeraldLight = Color(0xFFFFFFFF)
-val EmeraldContainerLight = Color(0xFFD1FAE5)
-val OnEmeraldContainerLight = Color(0xFF064E3B)
+val GreenSecondaryLight = Color(0xFF188038)
+val OnGreenLight = Color(0xFFFFFFFF)
+val GreenContainerLight = Color(0xFFCEEAD6)
+val OnGreenContainerLight = Color(0xFF0D4D20)
 
-val IndigoTertiaryLight = Color(0xFF4F46E5)
-val ErrorCrimsonLight = Color(0xFFDC2626)
+val IndigoTertiaryLight = Color(0xFF0B57D0)
+val ErrorRedLight = Color(0xFFD93025)
 
 @Immutable
 data class VoxSipSemanticColors(
@@ -65,41 +65,41 @@ data class VoxSipSemanticColors(
 )
 
 val DarkSemanticColors = VoxSipSemanticColors(
-    signalGreen = Color(0xFF10B981),
-    signalAmber = Color(0xFFF59E0B),
-    signalRed = Color(0xFFEF4444),
-    signalCyan = Color(0xFF38BDF8),
-    cardBorder = Color(0x2EFFFFFF),
-    dialpadKeyBg = Color(0x1CFFFFFF),
-    callHeroGradientTop = Color(0xFF0A1628),
-    callHeroGradientBottom = Color(0xFF04070E),
-    glassSurface = Color(0x16FFFFFF),
-    glassSurfaceElevated = Color(0x24FFFFFF),
-    glassBorderStart = Color(0x42FFFFFF),
-    glassBorderEnd = Color(0x10FFFFFF),
-    meshBgTop = Color(0xFF060B14),
-    meshBgBottom = Color(0xFF0B1424),
-    meshGlowCyan = Color(0x3038BDF8),
-    meshGlowIndigo = Color(0x2A6366F1)
+    signalGreen = Color(0xFF2EA043),
+    signalAmber = Color(0xFFE3B341),
+    signalRed = Color(0xFFE5484D),
+    signalCyan = Color(0xFFA8C7FA),
+    cardBorder = Color(0xFF2C2D30),
+    dialpadKeyBg = Color(0xFF232427),
+    callHeroGradientTop = Color(0xFF121212),
+    callHeroGradientBottom = Color(0xFF121212),
+    glassSurface = Color(0xFF1B1C1E),
+    glassSurfaceElevated = Color(0xFF1F2022),
+    glassBorderStart = Color(0xFF2E3033),
+    glassBorderEnd = Color(0xFF2E3033),
+    meshBgTop = Color(0xFF121212),
+    meshBgBottom = Color(0xFF121212),
+    meshGlowCyan = Color.Transparent,
+    meshGlowIndigo = Color.Transparent
 )
 
 val LightSemanticColors = VoxSipSemanticColors(
-    signalGreen = Color(0xFF059669),
-    signalAmber = Color(0xFFD97706),
-    signalRed = Color(0xFFDC2626),
-    signalCyan = Color(0xFF0284C7),
-    cardBorder = Color(0x99FFFFFF),
-    dialpadKeyBg = Color(0xCCFFFFFF),
-    callHeroGradientTop = Color(0xFF0B172A),
-    callHeroGradientBottom = Color(0xFF132238),
-    glassSurface = Color(0xA6FFFFFF),
-    glassSurfaceElevated = Color(0xD9FFFFFF),
-    glassBorderStart = Color(0xFFFFFFFF),
-    glassBorderEnd = Color(0x5594A3B8),
-    meshBgTop = Color(0xFFEAF2FC),
-    meshBgBottom = Color(0xFFF4F8FF),
-    meshGlowCyan = Color(0x3338BDF8),
-    meshGlowIndigo = Color(0x24818CF8)
+    signalGreen = Color(0xFF1E8E3E),
+    signalAmber = Color(0xFFB06000),
+    signalRed = Color(0xFFD93025),
+    signalCyan = Color(0xFF0B57D0),
+    cardBorder = Color(0xFFE4E7EB),
+    dialpadKeyBg = Color(0xFFF1F3F4),
+    callHeroGradientTop = Color(0xFFFFFFFF),
+    callHeroGradientBottom = Color(0xFFFFFFFF),
+    glassSurface = Color(0xFFF7F8FA),
+    glassSurfaceElevated = Color(0xFFF3F5F8),
+    glassBorderStart = Color(0xFFE4E7EB),
+    glassBorderEnd = Color(0xFFE4E7EB),
+    meshBgTop = Color(0xFFFFFFFF),
+    meshBgBottom = Color(0xFFFFFFFF),
+    meshGlowCyan = Color.Transparent,
+    meshGlowIndigo = Color.Transparent
 )
 
-val LocalVoxSipColors = staticCompositionLocalOf { DarkSemanticColors }
+val LocalVoxSipColors = staticCompositionLocalOf { LightSemanticColors }

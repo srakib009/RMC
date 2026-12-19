@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Call
@@ -30,13 +32,13 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -61,8 +63,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.DevicePhoneContact
 import com.example.data.SipContactEntity
-import com.example.ui.components.GlassCard
-import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalVoxSipColors
 
 enum class ContactsTabFilter(val label: String) {
@@ -112,8 +112,9 @@ fun ContactsScreen(
                     editingContact = null
                     showEditor = true
                 },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shape = RoundedCornerShape(18.dp),
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier.testTag("add_contact_fab")
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = "Add SIP contact")
@@ -134,10 +135,11 @@ fun ContactsScreen(
                     .fillMaxSize()
             ) {
                 Text(
-                    text = "SIP Directory",
+                    text = "Contacts",
                     style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(top = 4.dp)
                 )
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -169,56 +171,67 @@ fun ContactsScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                GlassCard(elevated = false, modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = onSearchQueryChange,
-                        placeholder = { Text("Search name, phone number, or SIP URI") },
-                        leadingIcon = {
-                            Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(20.dp))
-                        },
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(4.dp)
-                            .testTag("contact_search_input")
-                    )
-                }
+                // Clean Google Phone–style pill search field
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = onSearchQueryChange,
+                    placeholder = { Text("Search contacts") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    singleLine = true,
+                    shape = CircleShape,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+                        unfocusedBorderColor = Color.Transparent
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("contact_search_input")
+                )
 
                 val showSipSection = selectedTab == ContactsTabFilter.ALL || selectedTab == ContactsTabFilter.SIP
                 val showPhoneSection = selectedTab == ContactsTabFilter.ALL || selectedTab == ContactsTabFilter.PHONE
 
                 val favorites = if (showSipSection) contacts.filter { it.isFavorite } else emptyList()
                 if (favorites.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
                     Text(
-                        text = "SPEED DIAL",
-                        style = MaterialTheme.typography.labelSmall,
+                        text = "Favorites",
+                        style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(favorites, key = { "fav_${it.id}" }) { contact ->
-                            GlassCard(
+                            Surface(
                                 onClick = { onCallContact(contact.sipAddress) },
-                                elevated = true
+                                shape = CircleShape,
+                                color = semantic.glassSurface,
+                                border = BorderStroke(0.8.dp, semantic.cardBorder)
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    modifier = Modifier.padding(start = 6.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Box(
                                         modifier = Modifier
                                             .size(32.dp)
                                             .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
+                                            .background(MaterialTheme.colorScheme.primaryContainer),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
                                             text = contact.displayName.take(1).uppercase(),
                                             style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.primary
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
                                         )
                                     }
                                     Spacer(modifier = Modifier.width(8.dp))
@@ -244,7 +257,7 @@ fun ContactsScreen(
                 when {
                     showPermissionBannerOnly -> {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            ContactsPermissionGlassCard(
+                            ContactsPermissionCard(
                                 onRequestContactsPermission = onRequestContactsPermission,
                                 modifier = Modifier.padding(8.dp)
                             )
@@ -252,7 +265,7 @@ fun ContactsScreen(
                     }
                     selectedTab == ContactsTabFilter.PHONE && isLoadingPhoneContacts && phoneContacts.isEmpty() -> {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = semantic.signalCyan)
+                            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                         }
                     }
                     visibleSip.isEmpty() && visiblePhone.isEmpty() && !showPermissionCardInAll -> {
@@ -262,12 +275,12 @@ fun ContactsScreen(
                     }
                     else -> {
                         LazyColumn(
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                             contentPadding = PaddingValues(bottom = 88.dp)
                         ) {
                             if (showPermissionCardInAll) {
                                 item(key = "phone_permission_card") {
-                                    ContactsPermissionGlassCard(
+                                    ContactsPermissionCard(
                                         onRequestContactsPermission = onRequestContactsPermission,
                                         compact = visibleSip.isNotEmpty()
                                     )
@@ -278,10 +291,10 @@ fun ContactsScreen(
                                 if (selectedTab == ContactsTabFilter.ALL) {
                                     item(key = "sip_header") {
                                         Text(
-                                            text = "SIP CONTACTS (${visibleSip.size})",
-                                            style = MaterialTheme.typography.labelSmall,
+                                            text = "SIP Contacts (${visibleSip.size})",
+                                            style = MaterialTheme.typography.labelLarge,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(top = 2.dp, bottom = 2.dp)
+                                            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
                                         )
                                     }
                                 }
@@ -305,17 +318,16 @@ fun ContactsScreen(
                                 if (selectedTab == ContactsTabFilter.ALL) {
                                     item(key = "phone_header") {
                                         Text(
-                                            text = "PHONE CONTACTS (${visiblePhone.size})",
-                                            style = MaterialTheme.typography.labelSmall,
+                                            text = "Phone Contacts (${visiblePhone.size})",
+                                            style = MaterialTheme.typography.labelLarge,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+                                            modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
                                         )
                                     }
                                 }
                                 items(visiblePhone, key = { "phone_${it.id}" }) { phoneContact ->
                                     PhoneContactRowCard(
                                         contact = phoneContact,
-                                        signalCyan = semantic.signalCyan,
                                         signalGreen = semantic.signalGreen,
                                         onCall = { onCallContact(phoneContact.dialNumber) }
                                     )
@@ -341,38 +353,39 @@ fun ContactsScreen(
 }
 
 @Composable
-private fun ContactsPermissionGlassCard(
+private fun ContactsPermissionCard(
     onRequestContactsPermission: () -> Unit,
     compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val semantic = LocalVoxSipColors.current
-    GlassCard(
-        elevated = true,
-        accentBorderColor = semantic.signalCyan.copy(alpha = 0.7f),
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = semantic.glassSurface,
+        border = BorderStroke(0.8.dp, semantic.cardBorder),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(if (compact) 18.dp else 28.dp)
+            modifier = Modifier.padding(if (compact) 20.dp else 28.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(if (compact) 46.dp else 60.dp)
+                    .size(if (compact) 48.dp else 60.dp)
                     .clip(CircleShape)
-                    .background(semantic.signalCyan.copy(alpha = 0.16f)),
+                    .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Rounded.PermContactCalendar,
                     contentDescription = null,
-                    tint = semantic.signalCyan,
-                    modifier = Modifier.size(if (compact) 24.dp else 30.dp)
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(if (compact) 24.dp else 28.dp)
                 )
             }
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "Sync Your Phone Contacts",
+                text = "Sync phone contacts",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -380,7 +393,7 @@ private fun ContactsPermissionGlassCard(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Display saved phone numbers inside RM Caller and tap any contact to place a SIP call immediately.",
+                text = "Show saved phone numbers here and tap any contact to start a SIP call.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -388,10 +401,7 @@ private fun ContactsPermissionGlassCard(
             Spacer(modifier = Modifier.height(14.dp))
             Button(
                 onClick = onRequestContactsPermission,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = semantic.signalCyan,
-                    contentColor = Color(0xFF031A26)
-                ),
+                shape = CircleShape,
                 modifier = Modifier.testTag("allow_contacts_access_button")
             ) {
                 Icon(
@@ -400,10 +410,7 @@ private fun ContactsPermissionGlassCard(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Allow Contacts Access",
-                    fontWeight = FontWeight.Bold
-                )
+                Text("Allow Access")
             }
         }
     }
@@ -414,48 +421,46 @@ private fun EmptyContactsCard(
     selectedTab: ContactsTabFilter,
     searchQuery: String
 ) {
-    GlassCard(modifier = Modifier.padding(16.dp)) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(28.dp)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.padding(32.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(64.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Contacts,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(30.dp)
-                )
-            }
-            Spacer(modifier = Modifier.height(14.dp))
-            Text(
-                text = when {
-                    searchQuery.isNotBlank() -> "No Matching Contacts"
-                    selectedTab == ContactsTabFilter.PHONE -> "No Phone Contacts Found"
-                    else -> "No SIP Contacts Saved"
-                },
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = when {
-                    searchQuery.isNotBlank() -> "Try a different name, phone number, or SIP URI."
-                    selectedTab == ContactsTabFilter.PHONE -> "Contacts with saved phone numbers on your device will appear here."
-                    else -> "Save extensions or SIP URIs for instant one-tap VoIP calling and conference merges."
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
+            Icon(
+                imageVector = Icons.Rounded.Contacts,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(30.dp)
             )
         }
+        Spacer(modifier = Modifier.height(14.dp))
+        Text(
+            text = when {
+                searchQuery.isNotBlank() -> "No matching contacts"
+                selectedTab == ContactsTabFilter.PHONE -> "No phone contacts found"
+                else -> "No SIP contacts yet"
+            },
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = when {
+                searchQuery.isNotBlank() -> "Try a different name, number, or SIP address."
+                selectedTab == ContactsTabFilter.PHONE -> "Contacts saved on your phone will show up here."
+                else -> "Tap + to save extensions or SIP addresses for quick calling."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
     }
 }
 
@@ -469,26 +474,30 @@ private fun SipContactRowCard(
     onDelete: () -> Unit,
     onCall: () -> Unit
 ) {
-    GlassCard(
+    val semantic = LocalVoxSipColors.current
+    Surface(
         onClick = onEdit,
+        shape = RoundedCornerShape(18.dp),
+        color = semantic.glassSurface,
+        border = BorderStroke(0.6.dp, semantic.cardBorder),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(42.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+                    .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = contact.displayName.take(2).uppercase(),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    fontWeight = FontWeight.SemiBold
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
@@ -505,21 +514,19 @@ private fun SipContactRowCard(
                     Spacer(modifier = Modifier.width(6.dp))
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                     ) {
                         Text(
                             text = "SIP",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                         )
                     }
                 }
                 Text(
                     text = contact.sipAddress,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = JetBrainsMonoFontFamily
-                    ),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -527,7 +534,7 @@ private fun SipContactRowCard(
                 if (contact.note.isNotBlank()) {
                     Text(
                         text = contact.note,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -546,7 +553,7 @@ private fun SipContactRowCard(
                 Icon(
                     imageVector = Icons.Rounded.DeleteOutline,
                     contentDescription = "Delete contact",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = semantic.signalRed.copy(alpha = 0.85f),
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -565,32 +572,35 @@ private fun SipContactRowCard(
 @Composable
 private fun PhoneContactRowCard(
     contact: DevicePhoneContact,
-    signalCyan: Color,
     signalGreen: Color,
     onCall: () -> Unit
 ) {
-    GlassCard(
+    val semantic = LocalVoxSipColors.current
+    Surface(
         onClick = onCall,
+        shape = RoundedCornerShape(18.dp),
+        color = semantic.glassSurface,
+        border = BorderStroke(0.6.dp, semantic.cardBorder),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("phone_contact_${contact.id}")
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(42.dp)
                     .clip(CircleShape)
-                    .background(signalCyan.copy(alpha = 0.16f)),
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = contact.displayName.take(2).uppercase(),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = signalCyan,
-                    fontWeight = FontWeight.Bold
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.SemiBold
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
@@ -608,22 +618,20 @@ private fun PhoneContactRowCard(
                         Spacer(modifier = Modifier.width(6.dp))
                         Surface(
                             shape = CircleShape,
-                            color = signalCyan.copy(alpha = 0.14f)
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh
                         ) {
                             Text(
                                 text = contact.label,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = signalCyan,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                             )
                         }
                     }
                 }
                 Text(
                     text = contact.phoneNumber,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = JetBrainsMonoFontFamily
-                    ),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -657,7 +665,14 @@ private fun ContactEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial != null && initial.id != 0L) "Edit SIP Contact" else "New SIP Contact") },
+        shape = RoundedCornerShape(24.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Text(
+                text = if (initial != null && initial.id != 0L) "Edit SIP Contact" else "New SIP Contact",
+                style = MaterialTheme.typography.titleLarge
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -665,6 +680,7 @@ private fun ContactEditorDialog(
                     onValueChange = { name = it; errorMsg = null },
                     label = { Text("Display Name") },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth().testTag("contact_name_input")
                 )
                 OutlinedTextField(
@@ -673,6 +689,7 @@ private fun ContactEditorDialog(
                     label = { Text("Extension or SIP URI") },
                     placeholder = { Text("1002 or bob@sip.example.com") },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth().testTag("contact_uri_input")
                 )
                 OutlinedTextField(
@@ -680,19 +697,20 @@ private fun ContactEditorDialog(
                     onValueChange = { note = it },
                     label = { Text("Department / Note (Optional)") },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (errorMsg != null) {
                     Text(
                         text = errorMsg!!,
                         color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
             }
         },
         confirmButton = {
-            TextButton(
+            Button(
                 onClick = {
                     if (name.isBlank() || address.isBlank()) {
                         errorMsg = "Name and SIP address are required."
@@ -708,11 +726,14 @@ private fun ContactEditorDialog(
                         )
                     }
                 },
+                shape = CircleShape,
                 modifier = Modifier.testTag("save_contact_button")
             ) {
                 Text("Save")
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
     )
 }

@@ -1,6 +1,11 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -62,6 +69,7 @@ fun AccountEditorSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val defaultCodec = if (OpusCodecAvailability.isSupported) AudioCodec.OPUS else AudioCodec.PCMU
+    val fieldShape = RoundedCornerShape(14.dp)
 
     var label by remember(initial) { mutableStateOf(initial?.label ?: "") }
     var username by remember(initial) { mutableStateOf(initial?.username ?: "") }
@@ -82,7 +90,9 @@ fun AccountEditorSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier
@@ -94,12 +104,13 @@ fun AccountEditorSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = if (initial != null && initial.id != 0L) "Edit SIP Account" else "SIP Account Login",
+                text = if (initial != null && initial.id != 0L) "Edit SIP account" else "Add SIP account",
                 style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "Configure your VoIP carrier or IP-PBX line for RM Caller.",
+                text = "Enter your VoIP server details to connect this line.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -107,26 +118,29 @@ fun AccountEditorSheet(
             OutlinedTextField(
                 value = label,
                 onValueChange = { label = it },
-                label = { Text("Account Name / Label") },
-                placeholder = { Text("e.g. Office PBX or Home Line") },
+                label = { Text("Account name") },
+                placeholder = { Text("e.g. Office PBX or Home") },
                 singleLine = true,
+                shape = fieldShape,
                 modifier = Modifier.fillMaxWidth().testTag("account_label_input")
             )
 
             OutlinedTextField(
                 value = username,
                 onValueChange = { username = it; validationError = null },
-                label = { Text("SIP Username / Extension *") },
+                label = { Text("SIP username / extension *") },
                 placeholder = { Text("e.g. 1001 or alice") },
                 singleLine = true,
+                shape = fieldShape,
                 modifier = Modifier.fillMaxWidth().testTag("account_username_input")
             )
 
             OutlinedTextField(
                 value = password,
                 onValueChange = { password = it; validationError = null },
-                label = { Text("SIP Password") },
+                label = { Text("SIP password") },
                 singleLine = true,
+                shape = fieldShape,
                 visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = {
                     IconButton(onClick = { showPassword = !showPassword }) {
@@ -148,9 +162,10 @@ fun AccountEditorSheet(
                 OutlinedTextField(
                     value = domain,
                     onValueChange = { domain = it; validationError = null },
-                    label = { Text("SIP Domain / Server IP *") },
+                    label = { Text("SIP domain / IP *") },
                     placeholder = { Text("sip.example.com") },
                     singleLine = true,
+                    shape = fieldShape,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.weight(1f).testTag("account_domain_input")
                 )
@@ -162,13 +177,18 @@ fun AccountEditorSheet(
                     },
                     label = { Text("Port") },
                     singleLine = true,
+                    shape = fieldShape,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.width(102.dp).testTag("account_port_input")
                 )
             }
 
             Column {
-                Text("Transport Protocol", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    text = "Transport",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
                 Spacer(modifier = Modifier.height(6.dp))
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     SipTransport.entries.forEachIndexed { idx, item ->
@@ -192,7 +212,7 @@ fun AccountEditorSheet(
                 onClick = { showAdvanced = !showAdvanced },
                 modifier = Modifier.align(Alignment.Start)
             ) {
-                Text("Advanced Network & Audio Codec")
+                Text("Advanced network & audio codec")
                 Spacer(modifier = Modifier.width(4.dp))
                 Icon(
                     imageVector = if (showAdvanced) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
@@ -201,21 +221,27 @@ fun AccountEditorSheet(
                 )
             }
 
-            AnimatedVisibility(visible = showAdvanced) {
+            AnimatedVisibility(
+                visible = showAdvanced,
+                enter = fadeIn(tween(200)) + expandVertically(tween(240)),
+                exit = fadeOut(tween(150)) + shrinkVertically(tween(200))
+            ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = authUsername,
                         onValueChange = { authUsername = it },
-                        label = { Text("Auth ID (if different from Username)") },
+                        label = { Text("Auth ID (optional)") },
                         singleLine = true,
+                        shape = fieldShape,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = outboundProxy,
                         onValueChange = { outboundProxy = it },
-                        label = { Text("Outbound Proxy (host:port)") },
+                        label = { Text("Outbound proxy (host:port)") },
                         placeholder = { Text("Optional") },
                         singleLine = true,
+                        shape = fieldShape,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Row(
@@ -225,9 +251,10 @@ fun AccountEditorSheet(
                         OutlinedTextField(
                             value = stunServer,
                             onValueChange = { stunServer = it },
-                            label = { Text("STUN Server") },
+                            label = { Text("STUN server") },
                             placeholder = { Text("stun.l.google.com:19302") },
                             singleLine = true,
+                            shape = fieldShape,
                             modifier = Modifier.weight(1f)
                         )
                         OutlinedTextField(
@@ -235,12 +262,17 @@ fun AccountEditorSheet(
                             onValueChange = { expiryStr = it.filter { c -> c.isDigit() }.take(5) },
                             label = { Text("Expiry (s)") },
                             singleLine = true,
+                            shape = fieldShape,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.width(108.dp)
                         )
                     }
                     Column {
-                        Text("Preferred Audio Codec (AEC + NS Enabled)", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            text = "Preferred audio codec",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                         Spacer(modifier = Modifier.height(6.dp))
                         val codecs = AudioCodec.entries
                         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -262,7 +294,7 @@ fun AccountEditorSheet(
                 Text(
                     text = validationError!!,
                     color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium
+                    style = MaterialTheme.typography.bodySmall
                 )
             }
 
@@ -271,7 +303,11 @@ fun AccountEditorSheet(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    shape = CircleShape,
+                    modifier = Modifier.weight(1f).height(48.dp)
+                ) {
                     Text(stringResource(R.string.action_cancel))
                 }
                 Button(
@@ -305,8 +341,10 @@ fun AccountEditorSheet(
                             }
                         }
                     },
+                    shape = CircleShape,
                     modifier = Modifier
                         .weight(1.4f)
+                        .height(48.dp)
                         .testTag("save_account_button")
                 ) {
                     Text(stringResource(R.string.action_save_register))

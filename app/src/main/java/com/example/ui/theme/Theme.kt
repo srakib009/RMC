@@ -12,54 +12,62 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 private val DarkColorScheme = darkColorScheme(
-    primary = CyanPrimaryDark,
-    onPrimary = OnCyanDark,
-    primaryContainer = CyanContainerDark,
-    onPrimaryContainer = OnCyanContainerDark,
-    secondary = EmeraldSecondaryDark,
-    onSecondary = OnEmeraldDark,
-    secondaryContainer = EmeraldContainerDark,
-    onSecondaryContainer = OnEmeraldContainerDark,
+    primary = BluePrimaryDark,
+    onPrimary = OnBlueDark,
+    primaryContainer = BlueContainerDark,
+    onPrimaryContainer = OnBlueContainerDark,
+    secondary = GreenSecondaryDark,
+    onSecondary = OnGreenDark,
+    secondaryContainer = GreenContainerDark,
+    onSecondaryContainer = OnGreenContainerDark,
     tertiary = IndigoTertiaryDark,
     background = DarkBackground,
-    onBackground = Color(0xFFF1F5F9),
+    onBackground = Color(0xFFE8EAED),
     surface = DarkSurface,
-    onSurface = Color(0xFFF1F5F9),
+    onSurface = Color(0xFFE8EAED),
     surfaceVariant = DarkSurfaceVariant,
-    onSurfaceVariant = Color(0xFF94A3B8),
+    onSurfaceVariant = Color(0xFF9AA0A6),
+    surfaceContainerLow = Color(0xFF18191B),
+    surfaceContainer = Color(0xFF1C1D20),
     surfaceContainerHigh = DarkSurfaceContainerHigh,
+    surfaceContainerHighest = Color(0xFF35363A),
     outline = DarkOutline,
-    error = ErrorCrimsonDark,
-    onError = Color.White
+    outlineVariant = Color(0xFF2C2D30),
+    error = ErrorRedDark,
+    onError = Color(0xFF601410)
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = CyanPrimaryLight,
-    onPrimary = OnCyanLight,
-    primaryContainer = CyanContainerLight,
-    onPrimaryContainer = OnCyanContainerLight,
-    secondary = EmeraldSecondaryLight,
-    onSecondary = OnEmeraldLight,
-    secondaryContainer = EmeraldContainerLight,
-    onSecondaryContainer = OnEmeraldContainerLight,
+    primary = BluePrimaryLight,
+    onPrimary = OnBlueLight,
+    primaryContainer = BlueContainerLight,
+    onPrimaryContainer = OnBlueContainerLight,
+    secondary = GreenSecondaryLight,
+    onSecondary = OnGreenLight,
+    secondaryContainer = GreenContainerLight,
+    onSecondaryContainer = OnGreenContainerLight,
     tertiary = IndigoTertiaryLight,
     background = LightBackground,
-    onBackground = Color(0xFF0F172A),
+    onBackground = Color(0xFF1F1F1F),
     surface = LightSurface,
-    onSurface = Color(0xFF0F172A),
+    onSurface = Color(0xFF1F1F1F),
     surfaceVariant = LightSurfaceVariant,
-    onSurfaceVariant = Color(0xFF475569),
+    onSurfaceVariant = Color(0xFF5F6368),
+    surfaceContainerLow = Color(0xFFF8F9FA),
+    surfaceContainer = Color(0xFFF3F5F8),
     surfaceContainerHigh = LightSurfaceContainerHigh,
+    surfaceContainerHighest = Color(0xFFDDE0E4),
     outline = LightOutline,
-    error = ErrorCrimsonLight,
+    outlineVariant = Color(0xFFE4E7EB),
+    error = ErrorRedLight,
     onError = Color.White
 )
 
 private val VoxSipShapes = Shapes(
     small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(18.dp),
+    medium = RoundedCornerShape(16.dp),
     large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(32.dp)
+    extraLarge = RoundedCornerShape(28.dp)
 )
 
 @Composable

@@ -39,7 +39,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -51,9 +50,7 @@ import com.example.R
 import com.example.data.AmarIpBalanceState
 import com.example.sip.RegistrationState
 import com.example.sip.SipRegistrationStatus
-import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalVoxSipColors
-import com.example.ui.theme.SpaceGroteskFontFamily
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -74,121 +71,91 @@ fun SipStatusTopBar(
             RegistrationState.ERROR -> semantic.signalRed
             RegistrationState.OFFLINE -> MaterialTheme.colorScheme.onSurfaceVariant
         },
+        animationSpec = tween(220),
         label = "sip_dot_color"
     )
 
     val pulse = rememberInfiniteTransition(label = "sip_pulse")
     val pulseAlpha by pulse.animateFloat(
         initialValue = 1f,
-        targetValue = if (status.state == RegistrationState.REGISTERING) 0.35f else 1f,
-        animationSpec = infiniteRepeatable(tween(650), RepeatMode.Reverse),
+        targetValue = if (status.state == RegistrationState.REGISTERING) 0.4f else 1f,
+        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
         label = "sip_pulse_alpha"
     )
 
-    val balanceAccent = when {
-        amarIpBalance.isLoggedIn && !amarIpBalance.balanceText.isNullOrBlank() -> semantic.signalGreen
-        amarIpBalance.isRefreshing -> semantic.signalCyan
-        else -> semantic.signalAmber
+    val statusText = when (status.state) {
+        RegistrationState.REGISTERED -> status.accountLabel.ifBlank {
+            stringResource(R.string.status_registered)
+        }
+        RegistrationState.REGISTERING -> stringResource(R.string.status_registering)
+        RegistrationState.UNREGISTERING -> "Disconnecting…"
+        RegistrationState.ERROR -> stringResource(R.string.status_error)
+        RegistrationState.OFFLINE -> status.accountLabel.ifBlank { "Offline" }
+    }
+
+    val balanceIconTint = when {
+        amarIpBalance.isLoggedIn && !amarIpBalance.balanceText.isNullOrBlank() -> MaterialTheme.colorScheme.primary
+        amarIpBalance.isRefreshing -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        GlassCard(
-            onClick = onOpenAccountLogin,
-            shape = RoundedCornerShape(50),
-            elevated = true,
-            modifier = Modifier
-                .weight(1f)
-                .heightIn(min = 48.dp)
-                .testTag("status_pill_button")
+        // Simple account status chip
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterStart
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Surface(
+                onClick = onOpenAccountLogin,
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                border = BorderStroke(0.8.dp, semantic.cardBorder),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("status_pill_button")
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(9.dp)
-                        .alpha(pulseAlpha)
-                        .clip(CircleShape)
-                        .background(dotColor)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontFamily = SpaceGroteskFontFamily,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = " • ",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = when (status.state) {
-                                RegistrationState.REGISTERED -> status.accountLabel.ifBlank {
-                                    stringResource(R.string.status_registered)
-                                }
-                                RegistrationState.REGISTERING -> stringResource(R.string.status_registering)
-                                RegistrationState.UNREGISTERING -> "Disconnecting…"
-                                RegistrationState.ERROR -> stringResource(R.string.status_error)
-                                RegistrationState.OFFLINE -> if (status.accountLabel.isNotBlank()) {
-                                    status.accountLabel
-                                } else {
-                                    "SIP Login"
-                                }
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = when (status.state) {
-                                RegistrationState.REGISTERED -> semantic.signalGreen
-                                RegistrationState.ERROR -> semantic.signalRed
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    if (status.sipAor.isNotBlank()) {
-                        Text(
-                            text = if (status.state == RegistrationState.ERROR) status.message else status.sipAor,
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                            color = if (status.state == RegistrationState.ERROR) semantic.signalRed else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .alpha(pulseAlpha)
+                            .clip(CircleShape)
+                            .background(dotColor)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Medium,
+                        color = when (status.state) {
+                            RegistrationState.REGISTERED -> MaterialTheme.colorScheme.onSurface
+                            RegistrationState.ERROR -> semantic.signalRed
+                            else -> MaterialTheme.colorScheme.onSurface
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.width(6.dp))
-
+        // Simple balance chip
         Surface(
-            shape = RoundedCornerShape(50),
-            color = semantic.glassSurfaceElevated,
-            border = BorderStroke(
-                1.dp,
-                Brush.linearGradient(
-                    listOf(
-                        balanceAccent.copy(alpha = 0.75f),
-                        balanceAccent.copy(alpha = 0.25f)
-                    )
-                )
-            ),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            border = BorderStroke(0.8.dp, semantic.cardBorder),
             modifier = Modifier
                 .heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(50))
+                .clip(CircleShape)
                 .combinedClickable(
                     onClick = onBalanceClick,
                     onLongClick = onBalanceLongClick
@@ -203,54 +170,47 @@ fun SipStatusTopBar(
                 .testTag("amarip_balance_badge")
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (amarIpBalance.isRefreshing) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(14.dp),
                         strokeWidth = 2.dp,
-                        color = balanceAccent
+                        color = MaterialTheme.colorScheme.primary
                     )
                 } else {
                     Icon(
                         imageVector = Icons.Rounded.AccountBalanceWallet,
                         contentDescription = null,
-                        tint = balanceAccent,
-                        modifier = Modifier.size(15.dp)
+                        tint = balanceIconTint,
+                        modifier = Modifier.size(16.dp)
                     )
                 }
-                Spacer(modifier = Modifier.width(5.dp))
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = amarIpBalance.displayPillText,
                     style = MaterialTheme.typography.labelLarge.copy(
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontWeight = FontWeight.Bold
+                        fontFeatureSettings = "tnum"
                     ),
+                    fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1
                 )
             }
         }
 
-        Spacer(modifier = Modifier.width(6.dp))
-
-        GlassCard(
-            shape = CircleShape,
-            elevated = false,
-            modifier = Modifier.size(48.dp)
+        // Clean console icon button
+        IconButton(
+            onClick = onOpenConsole,
+            modifier = Modifier.testTag("open_sip_console_button")
         ) {
-            IconButton(
-                onClick = onOpenConsole,
-                modifier = Modifier.testTag("open_sip_console_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Terminal,
-                    contentDescription = "SIP protocol logs",
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
+            Icon(
+                imageVector = Icons.Rounded.Terminal,
+                contentDescription = "SIP protocol logs",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp)
+            )
         }
     }
 }
@@ -261,26 +221,27 @@ fun MicrophonePermissionBanner(
     modifier: Modifier = Modifier
 ) {
     val semantic = LocalVoxSipColors.current
-    GlassCard(
-        modifier = modifier.fillMaxWidth(),
-        elevated = true,
-        accentBorderColor = semantic.signalAmber
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(0.8.dp, semantic.cardBorder),
+        modifier = modifier.fillMaxWidth()
     ) {
         Row(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .background(semantic.signalAmber.copy(alpha = 0.16f)),
+                    .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Mic,
                     contentDescription = null,
-                    tint = semantic.signalAmber,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -288,18 +249,20 @@ fun MicrophonePermissionBanner(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(R.string.permission_mic_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = stringResource(R.string.permission_mic_body),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(10.dp))
             Button(
                 onClick = onRequestPermission,
+                shape = CircleShape,
                 modifier = Modifier.testTag("grant_mic_button")
             ) {
                 Text(stringResource(R.string.permission_grant))

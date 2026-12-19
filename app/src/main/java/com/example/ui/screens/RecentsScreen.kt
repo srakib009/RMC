@@ -1,5 +1,12 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.CallMade
 import androidx.compose.material.icons.automirrored.rounded.CallMissed
@@ -38,6 +46,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -47,8 +56,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.CallLogEntity
@@ -56,8 +68,6 @@ import com.example.data.CallRecordingEntity
 import com.example.sip.CallDirection
 import com.example.ui.CallHistoryFilter
 import com.example.ui.RecordingPlaybackState
-import com.example.ui.components.GlassCard
-import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalVoxSipColors
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -94,14 +104,16 @@ fun RecentsScreen(
                 .fillMaxSize()
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = if (selectedSection == 0) "Recent Calls" else "Call Recordings",
+                    text = if (selectedSection == 0) "Recents" else "Recordings",
                     style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 if (selectedSection == 0 && logs.isNotEmpty()) {
@@ -119,7 +131,7 @@ fun RecentsScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 SegmentedButton(
@@ -140,69 +152,85 @@ fun RecentsScreen(
                 }
             }
 
-            if (selectedSection == 0) {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(vertical = 8.dp)
-                ) {
-                    items(CallHistoryFilter.entries) { filter ->
-                        FilterChip(
-                            selected = activeFilter == filter,
-                            onClick = { onSelectFilter(filter) },
-                            label = { Text(filter.label) },
-                            modifier = Modifier.testTag("recent_filter_${filter.name.lowercase()}")
-                        )
-                    }
-                }
+            AnimatedContent(
+                targetState = selectedSection,
+                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+                label = "recents_section",
+                modifier = Modifier.weight(1f)
+            ) { section ->
+                if (section == 0) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(vertical = 10.dp)
+                        ) {
+                            items(CallHistoryFilter.entries) { filter ->
+                                FilterChip(
+                                    selected = activeFilter == filter,
+                                    onClick = { onSelectFilter(filter) },
+                                    shape = CircleShape,
+                                    label = { Text(filter.label) },
+                                    modifier = Modifier.testTag("recent_filter_${filter.name.lowercase()}")
+                                )
+                            }
+                        }
 
-                if (logs.isEmpty()) {
-                    EmptyRecentsPlaceholder(
-                        icon = Icons.Rounded.History,
-                        title = "No Call History Yet",
-                        subtitle = "Outgoing and incoming SIP calls will appear here with duration and SIP response codes."
-                    )
-                } else {
-                    LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(bottom = 24.dp)
-                    ) {
-                        items(logs, key = { it.id }) { log ->
-                            CallLogGlassCard(
-                                log = log,
-                                signalGreen = semantic.signalGreen,
-                                signalRed = semantic.signalRed,
-                                signalCyan = semantic.signalCyan,
-                                onCall = { onCallPeer(log.peerUri) },
-                                onSaveContact = { onAddContact(log.peerName, log.peerUri) }
+                        if (logs.isEmpty()) {
+                            EmptyRecentsPlaceholder(
+                                icon = Icons.Rounded.History,
+                                title = "No recent calls",
+                                subtitle = "Your incoming and outgoing SIP calls will appear here."
                             )
+                        } else {
+                            LazyColumn(
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                contentPadding = PaddingValues(bottom = 24.dp)
+                            ) {
+                                items(logs, key = { it.id }) { log ->
+                                    CallLogItemCard(
+                                        log = log,
+                                        signalGreen = semantic.signalGreen,
+                                        signalRed = semantic.signalRed,
+                                        accentBlue = MaterialTheme.colorScheme.primary,
+                                        onCall = { onCallPeer(log.peerUri) },
+                                        onSaveContact = { onAddContact(log.peerName, log.peerUri) }
+                                    )
+                                }
+                            }
                         }
                     }
-                }
-            } else {
-                Spacer(modifier = Modifier.height(10.dp))
-                if (recordings.isEmpty()) {
-                    EmptyRecentsPlaceholder(
-                        icon = Icons.Rounded.GraphicEq,
-                        title = "No Call Recordings Yet",
-                        subtitle = "Tap Record during any active call or conference to capture crystal-clear WAV audio locally."
-                    )
                 } else {
-                    LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(bottom = 24.dp)
-                    ) {
-                        items(recordings, key = { it.id }) { rec ->
-                            val isCurrent = playbackState.playingId == rec.id
-                            RecordingGlassCard(
-                                recording = rec,
-                                isPlayingThis = isCurrent && playbackState.isPlaying,
-                                isActiveTrack = isCurrent,
-                                positionMs = if (isCurrent) playbackState.positionMs else 0,
-                                durationMs = if (isCurrent && playbackState.durationMs > 0) playbackState.durationMs else (rec.durationSeconds * 1000).toInt().coerceAtLeast(1),
-                                onPlayPause = { onPlayPauseRecording(rec) },
-                                onSeek = onSeekRecording,
-                                onDelete = { onDeleteRecording(rec) }
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        if (recordings.isEmpty()) {
+                            EmptyRecentsPlaceholder(
+                                icon = Icons.Rounded.GraphicEq,
+                                title = "No recordings yet",
+                                subtitle = "Tap Record during a call to save audio locally on your phone."
                             )
+                        } else {
+                            LazyColumn(
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                contentPadding = PaddingValues(bottom = 24.dp)
+                            ) {
+                                items(recordings, key = { it.id }) { rec ->
+                                    val isCurrent = playbackState.playingId == rec.id
+                                    RecordingItemCard(
+                                        recording = rec,
+                                        isPlayingThis = isCurrent && playbackState.isPlaying,
+                                        isActiveTrack = isCurrent,
+                                        positionMs = if (isCurrent) playbackState.positionMs else 0,
+                                        durationMs = if (isCurrent && playbackState.durationMs > 0) {
+                                            playbackState.durationMs
+                                        } else {
+                                            (rec.durationSeconds * 1000).toInt().coerceAtLeast(1)
+                                        },
+                                        onPlayPause = { onPlayPauseRecording(rec) },
+                                        onSeek = onSeekRecording,
+                                        onDelete = { onDeleteRecording(rec) }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -213,56 +241,60 @@ fun RecentsScreen(
 
 @Composable
 private fun EmptyRecentsPlaceholder(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     title: String,
     subtitle: String
 ) {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        GlassCard(elevated = false, modifier = Modifier.padding(16.dp)) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(28.dp)
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(32.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(30.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.height(14.dp))
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(30.dp)
                 )
             }
+            Spacer(modifier = Modifier.height(14.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }
 
 @Composable
-private fun CallLogGlassCard(
+private fun CallLogItemCard(
     log: CallLogEntity,
-    signalGreen: androidx.compose.ui.graphics.Color,
-    signalRed: androidx.compose.ui.graphics.Color,
-    signalCyan: androidx.compose.ui.graphics.Color,
+    signalGreen: Color,
+    signalRed: Color,
+    accentBlue: Color,
     onCall: () -> Unit,
     onSaveContact: () -> Unit
 ) {
+    val semantic = LocalVoxSipColors.current
     val isOutgoing = log.direction == CallDirection.OUTGOING.name
     val icon = when {
         log.isMissed -> Icons.AutoMirrored.Rounded.CallMissed
@@ -271,22 +303,28 @@ private fun CallLogGlassCard(
     }
     val iconTint = when {
         log.isMissed -> signalRed
-        isOutgoing -> signalCyan
+        isOutgoing -> accentBlue
         else -> signalGreen
     }
 
-    GlassCard(modifier = Modifier.fillMaxWidth()) {
+    Surface(
+        onClick = onCall,
+        shape = RoundedCornerShape(18.dp),
+        color = semantic.glassSurface,
+        border = BorderStroke(0.6.dp, semantic.cardBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(42.dp)
+                    .size(40.dp)
                     .clip(CircleShape)
-                    .background(iconTint.copy(alpha = 0.16f)),
+                    .background(iconTint.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -307,24 +345,23 @@ private fun CallLogGlassCard(
                 )
                 Text(
                     text = log.peerUri,
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = buildString {
                         append(formatTimestamp(log.timestampMs))
                         if (log.durationSeconds > 0) {
-                            append(" • ")
+                            append(" · ")
                             append(formatDuration(log.durationSeconds))
                         }
                         if (log.statusCode != null) {
-                            append(" • SIP ${log.statusCode}")
+                            append(" · SIP ${log.statusCode}")
                         }
                     },
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -349,7 +386,7 @@ private fun CallLogGlassCard(
 }
 
 @Composable
-private fun RecordingGlassCard(
+private fun RecordingItemCard(
     recording: CallRecordingEntity,
     isPlayingThis: Boolean,
     isActiveTrack: Boolean,
@@ -360,36 +397,53 @@ private fun RecordingGlassCard(
     onDelete: () -> Unit
 ) {
     val semantic = LocalVoxSipColors.current
-    GlassCard(
-        elevated = isActiveTrack,
-        accentBorderColor = if (isActiveTrack) semantic.signalCyan else null,
-        modifier = Modifier.fillMaxWidth()
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = if (isActiveTrack) semantic.glassSurfaceElevated else semantic.glassSurface,
+        border = BorderStroke(
+            if (isActiveTrack) 1.dp else 0.6.dp,
+            if (isActiveTrack) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) else semantic.cardBorder
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(animationSpec = tween(220))
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(
                     onClick = onPlayPause,
                     modifier = Modifier.testTag("play_recording_${recording.id}")
                 ) {
-                    Icon(
-                        imageVector = if (isPlayingThis) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (isPlayingThis) "Pause recording" else "Play recording",
-                        tint = semantic.signalCyan,
-                        modifier = Modifier.size(26.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isPlayingThis) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (isPlayingThis) "Pause recording" else "Play recording",
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.width(6.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = recording.peerName,
                         style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${formatTimestamp(recording.timestampMs)} • ${formatDuration(recording.durationSeconds)} • ${formatSize(recording.fileSizeBytes)}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = "${formatTimestamp(recording.timestampMs)} · ${formatDuration(recording.durationSeconds)} · ${formatSize(recording.fileSizeBytes)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 IconButton(
@@ -409,7 +463,9 @@ private fun RecordingGlassCard(
                     value = positionMs.toFloat().coerceIn(0f, durationMs.toFloat()),
                     onValueChange = { onSeek(it.toInt()) },
                     valueRange = 0f..durationMs.toFloat(),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp)
                 )
             }
         }

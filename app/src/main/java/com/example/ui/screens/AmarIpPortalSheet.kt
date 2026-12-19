@@ -72,9 +72,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.AmarIpBalanceManager
 import com.example.data.AmarIpBalanceState
-import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalVoxSipColors
-import com.example.ui.theme.SpaceGroteskFontFamily
 
 private const val TAG_PORTAL = "AmarIpPortalSheet"
 
@@ -163,7 +161,7 @@ fun AmarIpPortalSheet(
                 shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
                 color = MaterialTheme.colorScheme.surface,
                 contentColor = MaterialTheme.colorScheme.onSurface,
-                tonalElevation = 8.dp,
+                tonalElevation = 2.dp,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
@@ -180,7 +178,7 @@ fun AmarIpPortalSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                            .padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -191,17 +189,16 @@ fun AmarIpPortalSheet(
                             Icon(
                                 imageVector = Icons.Rounded.AccountBalanceWallet,
                                 contentDescription = null,
-                                tint = semantic.signalCyan,
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(22.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "AmarIP Portal",
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontFamily = SpaceGroteskFontFamily,
-                                        fontWeight = FontWeight.Bold
-                                    ),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -215,9 +212,7 @@ fun AmarIpPortalSheet(
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
                                         text = currentHost,
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontFamily = JetBrainsMonoFontFamily
-                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -229,21 +224,21 @@ fun AmarIpPortalSheet(
                         Spacer(modifier = Modifier.width(8.dp))
 
                         val pillColor = if (balanceState.isLoggedIn && !balanceState.balanceText.isNullOrBlank()) {
-                            semantic.signalGreen
+                            MaterialTheme.colorScheme.onSurface
                         } else {
-                            semantic.signalAmber
+                            MaterialTheme.colorScheme.onSurfaceVariant
                         }
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = pillColor.copy(alpha = 0.14f),
-                            border = BorderStroke(1.dp, pillColor.copy(alpha = 0.45f))
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(0.8.dp, semantic.cardBorder)
                         ) {
                             Text(
                                 text = balanceState.displayPillText,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    fontWeight = FontWeight.Bold
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontFeatureSettings = "tnum"
                                 ),
+                                fontWeight = FontWeight.SemiBold,
                                 color = pillColor,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                             )
@@ -266,7 +261,8 @@ fun AmarIpPortalSheet(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Refresh,
-                                contentDescription = "Reload AmarIP portal"
+                                contentDescription = "Reload AmarIP portal",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
 
@@ -276,7 +272,8 @@ fun AmarIpPortalSheet(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
-                                contentDescription = "Close AmarIP portal"
+                                contentDescription = "Close AmarIP portal",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -287,7 +284,7 @@ fun AmarIpPortalSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(2.dp),
-                            color = semantic.signalCyan
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
 

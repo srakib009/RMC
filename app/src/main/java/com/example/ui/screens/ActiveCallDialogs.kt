@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
@@ -67,9 +67,7 @@ import com.example.data.DevicePhoneContact
 import com.example.data.SipContactEntity
 import com.example.sip.AudioOutputRoute
 import com.example.sip.AudioRouteState
-import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalVoxSipColors
-import com.example.ui.theme.SpaceGroteskFontFamily
 
 @Composable
 fun AudioOutputPickerDialog(
@@ -79,10 +77,16 @@ fun AudioOutputPickerDialog(
     onRequestBluetoothPermission: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val semantic = LocalVoxSipColors.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Audio Output") },
+        shape = RoundedCornerShape(24.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Text(
+                text = "Audio output",
+                style = MaterialTheme.typography.titleLarge
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AudioRouteOptionRow(
@@ -91,7 +95,7 @@ fun AudioOutputPickerDialog(
                     subtitle = "Built-in phone receiver",
                     selected = audioRouteState.activeRoute == AudioOutputRoute.EARPIECE,
                     enabled = true,
-                    accentColor = semantic.signalCyan,
+                    accentColor = MaterialTheme.colorScheme.primary,
                     onClick = {
                         onSelectRoute(AudioOutputRoute.EARPIECE)
                         onDismiss()
@@ -104,7 +108,7 @@ fun AudioOutputPickerDialog(
                     subtitle = "Hands-free loudspeaker",
                     selected = audioRouteState.activeRoute == AudioOutputRoute.SPEAKER,
                     enabled = true,
-                    accentColor = semantic.signalCyan,
+                    accentColor = MaterialTheme.colorScheme.primary,
                     onClick = {
                         onSelectRoute(AudioOutputRoute.SPEAKER)
                         onDismiss()
@@ -121,7 +125,7 @@ fun AudioOutputPickerDialog(
                     },
                     selected = audioRouteState.activeRoute == AudioOutputRoute.BLUETOOTH,
                     enabled = audioRouteState.isBluetoothAvailable,
-                    accentColor = semantic.signalGreen,
+                    accentColor = MaterialTheme.colorScheme.primary,
                     onClick = {
                         if (audioRouteState.isBluetoothAvailable) {
                             onSelectRoute(AudioOutputRoute.BLUETOOTH)
@@ -133,11 +137,12 @@ fun AudioOutputPickerDialog(
                 if (!hasBluetoothPermission) {
                     OutlinedButton(
                         onClick = onRequestBluetoothPermission,
+                        shape = CircleShape,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("grant_bluetooth_permission_button")
                     ) {
-                        Text("Allow Bluetooth Routing")
+                        Text("Allow Bluetooth routing")
                     }
                 }
             }
@@ -160,20 +165,20 @@ private fun AudioRouteOptionRow(
     testTag: String
 ) {
     Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = if (selected) accentColor.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        shape = RoundedCornerShape(16.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f) else MaterialTheme.colorScheme.surfaceVariant,
         border = BorderStroke(
-            1.dp,
-            if (selected) accentColor else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+            if (selected) 1.dp else 0.dp,
+            if (selected) accentColor.copy(alpha = 0.45f) else Color.Transparent
         ),
         modifier = Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
+            .clip(RoundedCornerShape(16.dp))
             .clickable(enabled = enabled, onClick = onClick)
             .testTag(testTag)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
@@ -233,13 +238,14 @@ fun AddCallSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.84f)
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = 20.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -248,16 +254,15 @@ fun AddCallSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Add Call",
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontFamily = SpaceGroteskFontFamily,
-                            fontWeight = FontWeight.Bold
-                        )
+                        text = "Add call",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Active call placed on hold • Dial 2nd party to merge",
+                        text = "Current call is on hold",
                         style = MaterialTheme.typography.bodySmall,
-                        color = semantic.signalAmber
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 IconButton(
@@ -289,7 +294,7 @@ fun AddCallSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             if (selectedTab == 0) {
                 if (isUriMode) {
@@ -299,6 +304,7 @@ fun AddCallSheet(
                         label = { Text("Extension or SIP URI") },
                         placeholder = { Text("e.g. 1003 or bob@sip.domain") },
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
                         trailingIcon = {
                             IconButton(onClick = { isUriMode = false }) {
                                 Icon(Icons.Rounded.Dialpad, contentDescription = "Numeric pad")
@@ -311,26 +317,26 @@ fun AddCallSheet(
                     Spacer(modifier = Modifier.height(16.dp))
                 } else {
                     Surface(
-                        shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             IconButton(onClick = { isUriMode = true }) {
                                 Icon(
                                     imageVector = Icons.Rounded.AlternateEmail,
                                     contentDescription = "SIP URI input",
-                                    tint = semantic.signalCyan
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Text(
-                                text = dialNumber.ifEmpty { "Enter number or ext" },
+                                text = dialNumber.ifEmpty { "Enter number" },
                                 style = MaterialTheme.typography.headlineMedium.copy(
-                                    fontFamily = SpaceGroteskFontFamily,
-                                    fontSize = 24.sp
+                                    fontSize = 24.sp,
+                                    fontFeatureSettings = "tnum"
                                 ),
                                 color = if (dialNumber.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
@@ -347,7 +353,7 @@ fun AddCallSheet(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
                     val keys = listOf(
                         listOf('1', '2', '3'),
@@ -366,14 +372,15 @@ fun AddCallSheet(
                                     Surface(
                                         onClick = { dialNumber += ch },
                                         shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                                        modifier = Modifier.size(62.dp)
+                                        color = semantic.dialpadKeyBg,
+                                        modifier = Modifier.size(64.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Text(
                                                 text = ch.toString(),
-                                                style = MaterialTheme.typography.headlineSmall.copy(fontFamily = SpaceGroteskFontFamily),
-                                                fontWeight = FontWeight.SemiBold
+                                                style = MaterialTheme.typography.headlineSmall,
+                                                fontWeight = FontWeight.Normal,
+                                                color = MaterialTheme.colorScheme.onSurface
                                             )
                                         }
                                     }
@@ -381,7 +388,7 @@ fun AddCallSheet(
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(18.dp))
                 }
 
                 Button(
@@ -399,20 +406,21 @@ fun AddCallSheet(
                 ) {
                     Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Dial 2nd Call", fontWeight = FontWeight.Bold)
+                    Text("Dial 2nd Call", fontWeight = FontWeight.SemiBold)
                 }
             } else {
                 OutlinedTextField(
                     value = contactQuery,
                     onValueChange = { contactQuery = it },
-                    placeholder = { Text("Search phone or SIP contacts") },
+                    placeholder = { Text("Search contacts") },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     singleLine = true,
+                    shape = CircleShape,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("add_call_contact_search")
                 )
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 val q = contactQuery.trim()
                 val matchingSip = if (q.isEmpty()) sipContacts else sipContacts.filter {
@@ -430,8 +438,8 @@ fun AddCallSheet(
                     if (matchingSip.isNotEmpty()) {
                         item {
                             Text(
-                                text = "SIP CONTACTS",
-                                style = MaterialTheme.typography.labelSmall,
+                                text = "SIP Contacts",
+                                style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -449,10 +457,10 @@ fun AddCallSheet(
                     if (matchingPhone.isNotEmpty()) {
                         item {
                             Text(
-                                text = "PHONE CONTACTS",
-                                style = MaterialTheme.typography.labelSmall,
+                                text = "Phone Contacts",
+                                style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 4.dp)
+                                modifier = Modifier.padding(top = 6.dp)
                             )
                         }
                         items(matchingPhone, key = { "add_phone_${it.id}" }) { phone ->
@@ -460,7 +468,7 @@ fun AddCallSheet(
                                 name = phone.displayName,
                                 address = phone.phoneNumber,
                                 badge = phone.label.ifBlank { "Phone" },
-                                badgeColor = semantic.signalCyan,
+                                badgeColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 callColor = semantic.signalGreen,
                                 onCall = { onDial(phone.dialNumber) }
                             )
@@ -481,14 +489,16 @@ private fun AddCallContactRow(
     callColor: Color,
     onCall: () -> Unit
 ) {
+    val semantic = LocalVoxSipColors.current
     Surface(
         onClick = onCall,
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        shape = RoundedCornerShape(16.dp),
+        color = semantic.glassSurface,
+        border = BorderStroke(0.6.dp, semantic.cardBorder),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -496,23 +506,24 @@ private fun AddCallContactRow(
                     Text(
                         text = name,
                         style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Surface(shape = CircleShape, color = badgeColor.copy(alpha = 0.16f)) {
+                    Surface(shape = CircleShape, color = badgeColor.copy(alpha = 0.12f)) {
                         Text(
                             text = badge,
                             style = MaterialTheme.typography.labelSmall,
                             color = badgeColor,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                         )
                     }
                 }
                 Text(
                     text = address,
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

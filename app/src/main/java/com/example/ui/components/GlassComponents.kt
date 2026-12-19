@@ -1,8 +1,7 @@
 package com.example.ui.components
 
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -30,10 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
@@ -42,56 +37,31 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalVoxSipColors
-import com.example.ui.theme.SpaceGroteskFontFamily
 
 /**
- * Lightweight ambient mesh gradient canvas that provides rich depth under translucent glass cards
- * without expensive per-frame RenderEffect blurs.
+ * Clean flat Material 3 surface backdrop following system light/dark theme.
  */
 @Composable
 fun GlassBackdrop(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val semantic = LocalVoxSipColors.current
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(semantic.meshBgTop, semantic.meshBgBottom)
-                )
-            )
-            .drawBehind {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(semantic.meshGlowCyan, Color.Transparent),
-                        center = Offset(size.width * 0.15f, size.height * 0.12f),
-                        radius = size.maxDimension * 0.55f
-                    ),
-                    radius = size.maxDimension * 0.55f,
-                    center = Offset(size.width * 0.15f, size.height * 0.12f)
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(semantic.meshGlowIndigo, Color.Transparent),
-                        center = Offset(size.width * 0.88f, size.height * 0.78f),
-                        radius = size.maxDimension * 0.5f
-                    ),
-                    radius = size.maxDimension * 0.5f,
-                    center = Offset(size.width * 0.88f, size.height * 0.78f)
-                )
-            },
+            .background(MaterialTheme.colorScheme.background),
         content = content
     )
 }
 
+/**
+ * Clean soft-rounded Material 3 card with subtle tonal surface and hairline outline.
+ */
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    shape: Shape = MaterialTheme.shapes.medium,
+    shape: Shape = MaterialTheme.shapes.large,
     elevated: Boolean = false,
     accentBorderColor: Color? = null,
     onClick: (() -> Unit)? = null,
@@ -99,14 +69,10 @@ fun GlassCard(
 ) {
     val semantic = LocalVoxSipColors.current
     val fillColor = if (elevated) semantic.glassSurfaceElevated else semantic.glassSurface
-    val borderBrush = if (accentBorderColor != null) {
-        Brush.linearGradient(
-            colors = listOf(accentBorderColor.copy(alpha = 0.85f), accentBorderColor.copy(alpha = 0.25f))
-        )
+    val border = if (accentBorderColor != null) {
+        BorderStroke(1.dp, accentBorderColor.copy(alpha = 0.45f))
     } else {
-        Brush.linearGradient(
-            colors = listOf(semantic.glassBorderStart, semantic.glassBorderEnd)
-        )
+        BorderStroke(0.8.dp, semantic.cardBorder)
     }
 
     if (onClick != null) {
@@ -114,7 +80,8 @@ fun GlassCard(
             onClick = onClick,
             shape = shape,
             color = fillColor,
-            border = BorderStroke(1.dp, borderBrush),
+            tonalElevation = if (elevated) 1.dp else 0.dp,
+            border = border,
             modifier = modifier,
             content = content
         )
@@ -122,7 +89,8 @@ fun GlassCard(
         Surface(
             shape = shape,
             color = fillColor,
-            border = BorderStroke(1.dp, borderBrush),
+            tonalElevation = if (elevated) 1.dp else 0.dp,
+            border = border,
             modifier = modifier,
             content = content
         )
@@ -133,25 +101,28 @@ fun GlassCard(
 fun RmCallerSplashScreen(
     modifier: Modifier = Modifier
 ) {
-    val semantic = LocalVoxSipColors.current
     var animateIn by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { animateIn = true }
 
     val scale by animateFloatAsState(
-        targetValue = if (animateIn) 1f else 0.86f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        targetValue = if (animateIn) 1f else 0.92f,
+        animationSpec = tween(durationMillis = 260),
         label = "splash_scale"
     )
     val alpha by animateFloatAsState(
         targetValue = if (animateIn) 1f else 0f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = tween(durationMillis = 220),
         label = "splash_alpha"
     )
 
-    GlassBackdrop(modifier = modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.Center
+    ) {
         Column(
             modifier = Modifier
-                .align(Alignment.Center)
                 .scale(scale)
                 .alpha(alpha)
                 .padding(32.dp),
@@ -159,13 +130,10 @@ fun RmCallerSplashScreen(
             verticalArrangement = Arrangement.Center
         ) {
             Surface(
-                shape = RoundedCornerShape(28.dp),
-                color = semantic.glassSurfaceElevated,
-                border = BorderStroke(
-                    1.dp,
-                    Brush.linearGradient(listOf(semantic.glassBorderStart, semantic.glassBorderEnd))
-                ),
-                modifier = Modifier.size(96.dp)
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                tonalElevation = 1.dp,
+                modifier = Modifier.size(88.dp)
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.app_icon_sip_1797502750675),
@@ -173,33 +141,22 @@ fun RmCallerSplashScreen(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxSize()
-                        .clip(RoundedCornerShape(28.dp))
+                        .clip(RoundedCornerShape(24.dp))
                 )
             }
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.displayMedium.copy(
-                    fontFamily = SpaceGroteskFontFamily,
-                    fontWeight = FontWeight.Bold
-                ),
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onBackground
             )
-            Spacer(modifier = Modifier.height(6.dp))
-            Surface(
-                shape = CircleShape,
-                color = semantic.glassSurface,
-                border = BorderStroke(1.dp, semantic.cardBorder)
-            ) {
-                Text(
-                    text = "STANDALONE SIP • HD VOIP",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = JetBrainsMonoFontFamily
-                    ),
-                    color = semantic.signalCyan,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                )
-            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "VoIP & SIP Calling",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
