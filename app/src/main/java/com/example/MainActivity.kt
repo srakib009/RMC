@@ -144,7 +144,6 @@ private fun RmCallerAppRoot(viewModel: VoxSipViewModel) {
 
     var showSplash by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
-        viewModel.refreshAmarIpBalance()
         if (PhoneContactsProvider.hasReadContactsPermission(context)) {
             viewModel.refreshPhoneContacts(context)
         }
@@ -256,6 +255,7 @@ private fun RmCallerAppRoot(viewModel: VoxSipViewModel) {
                     ) == PackageManager.PERMISSION_GRANTED
                 } else true
                 viewModel.refreshAudioRoutes()
+                viewModel.refreshAmarIpBalanceIfStale()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)

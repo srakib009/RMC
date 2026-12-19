@@ -48,6 +48,11 @@ class SipRepository(
                 )
             }
             amarIpManager.refreshBalanceInBackground()
+            // Billing can lag a few seconds behind the end of the call, so check once more.
+            scope.launch {
+                kotlinx.coroutines.delay(8_000L)
+                amarIpManager.refreshBalanceInBackground()
+            }
         },
         onRecordingCompleted = { rec ->
             scope.launch {
@@ -141,6 +146,7 @@ class SipRepository(
     fun clearSipLogs() = sipEngine.clearLogs()
     fun refreshAmarIpBalance(allowWebViewFallback: Boolean = false) =
         amarIpManager.refreshBalanceInBackground(allowWebViewFallback)
+    fun refreshAmarIpBalanceIfStale() = amarIpManager.refreshBalanceIfStale()
     fun onAmarIpPortalEvaluated(
         balance: String?,
         loggedIn: Boolean,

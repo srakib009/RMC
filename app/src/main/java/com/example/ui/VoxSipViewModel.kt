@@ -248,6 +248,8 @@ class VoxSipViewModel(private val repository: SipRepository) : ViewModel() {
     fun refreshAmarIpBalance(allowWebViewFallback: Boolean = false) =
         repository.refreshAmarIpBalance(allowWebViewFallback)
 
+    fun refreshAmarIpBalanceIfStale() = repository.refreshAmarIpBalanceIfStale()
+
     fun onAmarIpPortalEvaluated(
         balance: String?,
         loggedIn: Boolean,

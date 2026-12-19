@@ -83,6 +83,9 @@ class AmarIpBalanceManager(
             if (_state.value.isRefreshing) return@launch
             val cached = settingsStore.settings.first()
             var cookieHeader = cached.amarIpCookieHeader
+            // The portal draws its balance with JavaScript, so a plain HTTP fetch can't see it.
+            // Whenever there is a saved session, use the hidden WebView too.
+            val useWebView = allowWebViewFallback || cached.amarIpLoggedIn || !cookieHeader.isNullOrBlank()
 
             if (!cached.amarIpLoggedIn && cookieHeader.isNullOrBlank() && !allowWebViewFallback) {
                 _state.value = _state.value.copy(
@@ -147,7 +150,7 @@ class AmarIpBalanceManager(
 
                     is HttpFetchResult.NetworkFailure -> {
                         Log.w(TAG, "AmarIP HTTPS fetch failed: ${httpResult.reason}")
-                        if (!allowWebViewFallback) {
+                        if (!useWebView) {
                             _state.value = _state.value.copy(
                                 isRefreshing = false,
                                 statusNote = "Network error"
@@ -158,7 +161,7 @@ class AmarIpBalanceManager(
                 }
             }
 
-            if (allowWebViewFallback) {
+            if (useWebView) {
                 mainHandler.post {
                     runCatching {
                         val webView = getOrCreateHiddenWebView()
@@ -180,6 +183,13 @@ class AmarIpBalanceManager(
                 )
             }
         }
+    }
+
+    /** Refresh only if the last update is older than [maxAgeMs]. Used when the app is opened or resumed. */
+    fun refreshBalanceIfStale(maxAgeMs: Long = 30_000L) {
+        val last = _state.value.lastUpdatedMs
+        if (System.currentTimeMillis() - last < maxAgeMs) return
+        refreshBalanceInBackground()
     }
 
     fun onPortalPageEvaluated(
