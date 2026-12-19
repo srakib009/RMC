@@ -166,6 +166,7 @@ private fun RmCallerAppRoot(viewModel: VoxSipViewModel) {
     val recentFilter by viewModel.recentFilter.collectAsStateWithLifecycle()
     val contacts by viewModel.filteredContacts.collectAsStateWithLifecycle()
     val phoneContacts by viewModel.filteredPhoneContacts.collectAsStateWithLifecycle()
+    val contactNames by viewModel.contactNames.collectAsStateWithLifecycle()
     val isLoadingPhoneContacts by viewModel.isLoadingPhoneContacts.collectAsStateWithLifecycle()
     val contactSearch by viewModel.contactSearchQuery.collectAsStateWithLifecycle()
     val dialInput by viewModel.dialInput.collectAsStateWithLifecycle()
@@ -482,7 +483,8 @@ private fun RmCallerAppRoot(viewModel: VoxSipViewModel) {
                                     onClearAll = viewModel::clearCallLogs,
                                     onPlayPauseRecording = viewModel::playOrPauseRecording,
                                     onSeekRecording = viewModel::seekRecording,
-                                    onDeleteRecording = viewModel::deleteRecording
+                                    onDeleteRecording = viewModel::deleteRecording,
+                                    nameFor = { contactNames.displayNameFor(it) }
                                 )
                             }
 
@@ -609,7 +611,8 @@ private fun RmCallerAppRoot(viewModel: VoxSipViewModel) {
                             viewModel.dialAddedCall(target)
                         }
                     },
-                    onSendDtmf = viewModel::sendInCallDtmf
+                    onSendDtmf = viewModel::sendInCallDtmf,
+                    nameFor = { contactNames.displayNameFor(it) }
                 )
             }
 

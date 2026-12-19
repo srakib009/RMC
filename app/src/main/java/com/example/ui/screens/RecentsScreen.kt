@@ -86,7 +86,8 @@ fun RecentsScreen(
     onPlayPauseRecording: (CallRecordingEntity) -> Unit,
     onSeekRecording: (Int) -> Unit,
     onDeleteRecording: (CallRecordingEntity) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    nameFor: (String) -> String = { it }
 ) {
     val semantic = LocalVoxSipColors.current
     var selectedSection by remember { mutableIntStateOf(0) } // 0 = Calls, 1 = Recordings
@@ -192,6 +193,7 @@ fun RecentsScreen(
                                         signalGreen = semantic.signalGreen,
                                         signalRed = semantic.signalRed,
                                         accentBlue = MaterialTheme.colorScheme.primary,
+                                        nameFor = nameFor,
                                         onCall = { onCallPeer(log.peerUri) },
                                         onSaveContact = { onAddContact(log.peerName, log.peerUri) }
                                     )
@@ -225,6 +227,7 @@ fun RecentsScreen(
                                         } else {
                                             (rec.durationSeconds * 1000).toInt().coerceAtLeast(1)
                                         },
+                                        nameFor = nameFor,
                                         onPlayPause = { onPlayPauseRecording(rec) },
                                         onSeek = onSeekRecording,
                                         onDelete = { onDeleteRecording(rec) }
@@ -291,10 +294,17 @@ private fun CallLogItemCard(
     signalGreen: Color,
     signalRed: Color,
     accentBlue: Color,
+    nameFor: (String) -> String,
     onCall: () -> Unit,
     onSaveContact: () -> Unit
 ) {
     val semantic = LocalVoxSipColors.current
+    val resolvedFromUri = nameFor(log.peerUri).takeIf { it != log.peerUri }
+    val resolvedFromName = nameFor(log.peerName).takeIf { it != log.peerName }
+    val savedName = resolvedFromUri ?: resolvedFromName
+    val hasSavedContact = savedName != null
+    val titleText = savedName ?: log.peerName.ifBlank { log.peerUri }
+
     val isOutgoing = log.direction == CallDirection.OUTGOING.name
     val icon = when {
         log.isMissed -> Icons.AutoMirrored.Rounded.CallMissed
@@ -337,7 +347,7 @@ private fun CallLogItemCard(
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = log.peerName,
+                    text = titleText,
                     style = MaterialTheme.typography.titleMedium,
                     color = if (log.isMissed) signalRed else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -365,18 +375,20 @@ private fun CallLogItemCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            IconButton(onClick = onSaveContact) {
-                Icon(
-                    imageVector = Icons.Rounded.PersonAdd,
-                    contentDescription = "Save to contacts",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
-                )
+            if (!hasSavedContact) {
+                IconButton(onClick = onSaveContact) {
+                    Icon(
+                        imageVector = Icons.Rounded.PersonAdd,
+                        contentDescription = "Save to contacts",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
             IconButton(onClick = onCall) {
                 Icon(
                     imageVector = Icons.Rounded.Call,
-                    contentDescription = "Call ${log.peerName}",
+                    contentDescription = "Call $titleText",
                     tint = signalGreen,
                     modifier = Modifier.size(22.dp)
                 )
@@ -392,11 +404,17 @@ private fun RecordingItemCard(
     isActiveTrack: Boolean,
     positionMs: Int,
     durationMs: Int,
+    nameFor: (String) -> String,
     onPlayPause: () -> Unit,
     onSeek: (Int) -> Unit,
     onDelete: () -> Unit
 ) {
     val semantic = LocalVoxSipColors.current
+    val resolvedFromUri = nameFor(recording.peerUri).takeIf { it != recording.peerUri }
+    val resolvedFromName = nameFor(recording.peerName).takeIf { it != recording.peerName }
+    val savedName = resolvedFromUri ?: resolvedFromName
+    val titleText = savedName ?: recording.peerName.ifBlank { recording.peerUri }
+
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = if (isActiveTrack) semantic.glassSurfaceElevated else semantic.glassSurface,
@@ -432,12 +450,21 @@ private fun RecordingItemCard(
                 Spacer(modifier = Modifier.width(6.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = recording.peerName,
+                        text = titleText,
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (savedName != null) {
+                        Text(
+                            text = recording.peerUri,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     Text(
                         text = "${formatTimestamp(recording.timestampMs)} · ${formatDuration(recording.durationSeconds)} · ${formatSize(recording.fileSizeBytes)}",
                         style = MaterialTheme.typography.bodySmall,

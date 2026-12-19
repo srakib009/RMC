@@ -109,7 +109,8 @@ fun ActiveCallOverlay(
     onCancelAddCall: () -> Unit,
     onAddCall: (String) -> Unit,
     onSendDtmf: (Char) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    nameFor: (String) -> String = { it }
 ) {
     if (calls.isEmpty()) return
     val semantic = LocalVoxSipColors.current
@@ -120,6 +121,7 @@ fun ActiveCallOverlay(
     val primaryCall = calls.firstOrNull { it.phase == CallPhase.ACTIVE }
         ?: calls.firstOrNull { it.phase == CallPhase.OUTGOING_DIALING || it.phase == CallPhase.OUTGOING_RINGING }
         ?: calls.first()
+    val primaryDisplayName = resolveCallDisplayName(primaryCall, nameFor)
 
     val incomingWaiting = calls.firstOrNull { it.phase == CallPhase.INCOMING_RINGING && it.callId != primaryCall.callId }
         ?: if (calls.size == 1 && calls.first().phase == CallPhase.INCOMING_RINGING) calls.first() else null
@@ -255,7 +257,7 @@ fun ActiveCallOverlay(
                             )
                         } else {
                             Text(
-                                text = primaryCall.peerDisplayName.take(2).uppercase(),
+                                text = avatarInitials(primaryDisplayName),
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 fontWeight = FontWeight.SemiBold
@@ -267,7 +269,7 @@ fun ActiveCallOverlay(
                 Spacer(modifier = Modifier.height(18.dp))
 
                 Text(
-                    text = if (isConferenceMode) "Conference (${calls.size} active)" else primaryCall.peerDisplayName,
+                    text = if (isConferenceMode) "Conference (${calls.size} active)" else primaryDisplayName,
                     style = MaterialTheme.typography.displayMedium.copy(fontSize = 28.sp),
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onBackground,
@@ -278,7 +280,7 @@ fun ActiveCallOverlay(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = if (isConferenceMode) {
-                        calls.joinToString(" · ") { it.peerDisplayName }
+                        calls.joinToString(" · ") { resolveCallDisplayName(it, nameFor) }
                     } else {
                         primaryCall.peerUri
                     },
@@ -309,6 +311,7 @@ fun ActiveCallOverlay(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (incomingWaiting != null && calls.size > 1) {
+                    val waitingDisplayName = resolveCallDisplayName(incomingWaiting, nameFor)
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -326,11 +329,21 @@ fun ActiveCallOverlay(
                                     color = semantic.signalGreen
                                 )
                                 Text(
-                                    text = incomingWaiting.peerDisplayName,
+                                    text = waitingDisplayName,
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
+                                if (waitingDisplayName != incomingWaiting.peerUri) {
+                                    Text(
+                                        text = incomingWaiting.peerUri,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                             IconButton(onClick = { onDecline(incomingWaiting.callId) }) {
                                 Icon(Icons.Rounded.CallEnd, contentDescription = "Decline waiting", tint = semantic.signalRed)
@@ -345,6 +358,7 @@ fun ActiveCallOverlay(
                 if (hasMultipleLegs) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         calls.filter { it.phase != CallPhase.INCOMING_RINGING }.forEach { leg ->
+                            val legDisplayName = resolveCallDisplayName(leg, nameFor)
                             Surface(
                                 onClick = { if (!isConferenceMode && leg.isHeld) onSwapToCall(leg.callId) },
                                 shape = RoundedCornerShape(16.dp),
@@ -359,14 +373,24 @@ fun ActiveCallOverlay(
                                     modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = leg.peerDisplayName,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.weight(1f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = legDisplayName,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (legDisplayName != leg.peerUri) {
+                                            Text(
+                                                text = leg.peerUri,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
                                     Text(
                                         text = if (isConferenceMode) "In conference" else if (leg.isHeld) "On hold · Tap to swap" else "Active",
                                         style = MaterialTheme.typography.labelSmall,
@@ -376,7 +400,7 @@ fun ActiveCallOverlay(
                                     IconButton(onClick = { onEndCall(leg.callId) }) {
                                         Icon(
                                             imageVector = Icons.Rounded.Close,
-                                            contentDescription = "Drop ${leg.peerDisplayName}",
+                                            contentDescription = "Drop $legDisplayName",
                                             tint = semantic.signalRed,
                                             modifier = Modifier.size(18.dp)
                                         )
@@ -700,6 +724,21 @@ private fun InCallDtmfGrid(onSendDtmf: (Char) -> Unit) {
                 }
             }
         }
+    }
+}
+
+private fun resolveCallDisplayName(call: ActiveCallState, nameFor: (String) -> String): String {
+    val byUri = nameFor(call.peerUri).takeIf { it != call.peerUri }
+    val byDisplay = nameFor(call.peerDisplayName).takeIf { it != call.peerDisplayName }
+    return byUri ?: byDisplay ?: call.peerDisplayName.ifBlank { call.peerUri }
+}
+
+private fun avatarInitials(name: String): String {
+    val parts = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    return when {
+        parts.size >= 2 -> "${parts[0].first()}${parts[1].first()}".uppercase()
+        parts.size == 1 -> parts[0].take(2).uppercase()
+        else -> "?"
     }
 }
 

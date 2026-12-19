@@ -9,6 +9,7 @@ import com.example.data.AmarIpBalanceState
 import com.example.data.AppThemeMode
 import com.example.data.CallLogEntity
 import com.example.data.CallRecordingEntity
+import com.example.data.ContactNameResolver
 import com.example.data.DevicePhoneContact
 import com.example.data.PhoneContactsProvider
 import com.example.data.SipContactEntity
@@ -87,6 +88,10 @@ class VoxSipViewModel(private val repository: SipRepository) : ViewModel() {
     private val _phoneContacts = MutableStateFlow<List<DevicePhoneContact>>(emptyList())
     private val _isLoadingPhoneContacts = MutableStateFlow(false)
     val isLoadingPhoneContacts: StateFlow<Boolean> = _isLoadingPhoneContacts.asStateFlow()
+
+    val contactNames: StateFlow<ContactNameResolver> = combine(repository.contacts, _phoneContacts) { sip, phone ->
+        ContactNameResolver(sip, phone)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ContactNameResolver())
 
     val filteredContacts: StateFlow<List<SipContactEntity>> = combine(
         repository.contacts,
