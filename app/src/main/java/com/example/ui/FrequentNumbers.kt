@@ -2,7 +2,7 @@ package com.example.ui
 
 import com.example.data.CallLogEntity
 
-/** One of the "most called" numbers shown above the keypad. */
+/** One of the quick-dial numbers shown above the keypad. */
 data class FrequentNumber(
     val number: String,       // what gets placed in the dial field
     val title: String,        // contact name if known, otherwise the number
@@ -11,14 +11,16 @@ data class FrequentNumber(
 )
 
 /**
- * Ranks numbers from the call history: most total talk time first,
- * then most calls, then most recent. Uses ALL logs, so pass the unfiltered list.
+ * The most recently called distinct numbers, newest first. The first one is the
+ * number at the top of the Recents list. Uses ALL logs, so pass the unfiltered list.
+ * Numbers with fewer than [minDigits] digits (like 123) are skipped.
  * [nameFor] may return a saved contact name for a number (or null).
  */
 fun computeFrequentNumbers(
     logs: List<CallLogEntity>,
     nameFor: (String) -> String? = { null },
-    limit: Int = 3
+    limit: Int = 3,
+    minDigits: Int = 5
 ): List<FrequentNumber> {
     fun userPart(uri: String): String =
         uri.trim().removePrefix("sips:").removePrefix("sip:").substringBefore('@').substringBefore(';')
@@ -31,7 +33,10 @@ fun computeFrequentNumbers(
     }
 
     return logs
-        .filter { keyOf(it.peerUri).isNotEmpty() }
+        .filter { log ->
+            val user = userPart(log.peerUri)
+            user.isNotEmpty() && (user.any { it.isLetter() } || user.count { it.isDigit() } >= minDigits)
+        }
         .groupBy { keyOf(it.peerUri) }
         .map { (_, group) ->
             val latest = group.maxByOrNull { it.timestampMs }!!
@@ -43,11 +48,7 @@ fun computeFrequentNumbers(
                 callCount = group.size
             ) to latest.timestampMs
         }
-        .sortedWith(
-            compareByDescending<Pair<FrequentNumber, Long>> { it.first.totalSeconds }
-                .thenByDescending { it.first.callCount }
-                .thenByDescending { it.second }
-        )
+        .sortedByDescending { it.second }
         .map { it.first }
         .take(limit)
 }
