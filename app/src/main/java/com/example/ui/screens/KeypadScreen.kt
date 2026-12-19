@@ -168,7 +168,9 @@ fun KeypadScreen(
                         Text(
                             text = "Your most called numbers will appear here",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                alpha = if (semantic.isDark) 0.6f else 0.85f
+                            ),
                             modifier = Modifier.padding(start = 2.dp, top = 2.dp)
                         )
                     } else {
@@ -243,7 +245,9 @@ fun KeypadScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.AlternateEmail,
                                     contentDescription = "Enter SIP URI",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                        alpha = if (semantic.isDark) 0.65f else 0.88f
+                                    ),
                                     modifier = Modifier.size(19.dp)
                                 )
                             }
@@ -364,7 +368,7 @@ fun KeypadScreen(
                         onClick = onCallClick,
                         enabled = callEnabled,
                         shape = CircleShape,
-                        color = if (callEnabled) semantic.signalGreen else semantic.signalGreen.copy(alpha = 0.32f),
+                        color = if (callEnabled || !semantic.isDark) semantic.signalGreen else semantic.signalGreen.copy(alpha = 0.32f),
                         contentColor = Color.White,
                         shadowElevation = if (callEnabled) 2.dp else 0.dp,
                         interactionSource = callInteraction,
@@ -377,7 +381,7 @@ fun KeypadScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Call,
                                 contentDescription = stringResource(R.string.action_call),
-                                tint = if (callEnabled) Color.White else Color.White.copy(alpha = 0.65f),
+                                tint = if (callEnabled || !semantic.isDark) Color.White else Color.White.copy(alpha = 0.65f),
                                 modifier = Modifier.size(26.dp)
                             )
                         }
@@ -532,7 +536,7 @@ private fun DialPadKeyButton(
                     letterSpacing = 0.8.sp,
                     lineHeight = 11.sp
                 ),
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                color = semantic.dialpadKeySubLabel
             )
         }
     }

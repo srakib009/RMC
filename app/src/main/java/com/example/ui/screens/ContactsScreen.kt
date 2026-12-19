@@ -190,7 +190,7 @@ fun ContactsScreen(
                         focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                         unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                         focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
-                        unfocusedBorderColor = Color.Transparent
+                        unfocusedBorderColor = if (semantic.isDark) Color.Transparent else semantic.cardBorder
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -553,7 +553,7 @@ private fun SipContactRowCard(
                 Icon(
                     imageVector = Icons.Rounded.DeleteOutline,
                     contentDescription = "Delete contact",
-                    tint = semantic.signalRed.copy(alpha = 0.85f),
+                    tint = if (semantic.isDark) semantic.signalRed.copy(alpha = 0.85f) else semantic.signalRed,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -663,10 +663,11 @@ private fun ContactEditorDialog(
     var note by remember(initial) { mutableStateOf(initial?.note ?: "") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
+    val semantic = LocalVoxSipColors.current
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(24.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = if (semantic.isDark) MaterialTheme.colorScheme.surfaceContainerHigh else semantic.glassSurface,
         title = {
             Text(
                 text = if (initial != null && initial.id != 0L) "Edit SIP Contact" else "New SIP Contact",

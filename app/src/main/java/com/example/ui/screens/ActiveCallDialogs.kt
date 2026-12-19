@@ -77,10 +77,11 @@ fun AudioOutputPickerDialog(
     onRequestBluetoothPermission: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val semantic = LocalVoxSipColors.current
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(24.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = if (semantic.isDark) MaterialTheme.colorScheme.surfaceContainerHigh else semantic.glassSurface,
         title = {
             Text(
                 text = "Audio output",

@@ -24,22 +24,22 @@ val OnGreenContainerDark = Color(0xFFC4EED0)
 val IndigoTertiaryDark = Color(0xFFA8C7FA)
 val ErrorRedDark = Color(0xFFF28B82)
 
-// Clean Material 3 / Google Phone — Light Neutral Palette
-val LightBackground = Color(0xFFFFFFFF)
-val LightSurface = Color(0xFFFFFFFF)
-val LightSurfaceVariant = Color(0xFFF1F3F4)
-val LightSurfaceContainerHigh = Color(0xFFE8EAED)
-val LightOutline = Color(0xFFDADCE0)
+// Clean Material 3 / Google Phone — Light Soft Neutral Palette
+val LightBackground = Color(0xFFF4F6F8)
+val LightSurface = Color(0xFFF4F6F8)
+val LightSurfaceVariant = Color(0xFFECEFF3)
+val LightSurfaceContainerHigh = Color(0xFFE8ECF0)
+val LightOutline = Color(0xFFD5DBE2)
 
 val BluePrimaryLight = Color(0xFF0B57D0)
 val OnBlueLight = Color(0xFFFFFFFF)
 val BlueContainerLight = Color(0xFFD3E3FD)
 val OnBlueContainerLight = Color(0xFF041E49)
 
-val GreenSecondaryLight = Color(0xFF188038)
+val GreenSecondaryLight = Color(0xFF147A5A)
 val OnGreenLight = Color(0xFFFFFFFF)
-val GreenContainerLight = Color(0xFFCEEAD6)
-val OnGreenContainerLight = Color(0xFF0D4D20)
+val GreenContainerLight = Color(0xFFD0ECE2)
+val OnGreenContainerLight = Color(0xFF0A4A36)
 
 val IndigoTertiaryLight = Color(0xFF0B57D0)
 val ErrorRedLight = Color(0xFFD93025)
@@ -61,7 +61,9 @@ data class VoxSipSemanticColors(
     val meshBgTop: Color,
     val meshBgBottom: Color,
     val meshGlowCyan: Color,
-    val meshGlowIndigo: Color
+    val meshGlowIndigo: Color,
+    val dialpadKeySubLabel: Color = Color(0xFF9AA0A6).copy(alpha = 0.72f),
+    val isDark: Boolean = true
 )
 
 val DarkSemanticColors = VoxSipSemanticColors(
@@ -80,26 +82,30 @@ val DarkSemanticColors = VoxSipSemanticColors(
     meshBgTop = Color(0xFF121212),
     meshBgBottom = Color(0xFF121212),
     meshGlowCyan = Color.Transparent,
-    meshGlowIndigo = Color.Transparent
+    meshGlowIndigo = Color.Transparent,
+    dialpadKeySubLabel = Color(0xFF9AA0A6).copy(alpha = 0.72f),
+    isDark = true
 )
 
 val LightSemanticColors = VoxSipSemanticColors(
     signalGreen = Color(0xFF1E8E3E),
-    signalAmber = Color(0xFFB06000),
+    signalAmber = Color(0xFF9A5700),
     signalRed = Color(0xFFD93025),
     signalCyan = Color(0xFF0B57D0),
-    cardBorder = Color(0xFFE4E7EB),
-    dialpadKeyBg = Color(0xFFF1F3F4),
-    callHeroGradientTop = Color(0xFFFFFFFF),
-    callHeroGradientBottom = Color(0xFFFFFFFF),
-    glassSurface = Color(0xFFF7F8FA),
-    glassSurfaceElevated = Color(0xFFF3F5F8),
-    glassBorderStart = Color(0xFFE4E7EB),
-    glassBorderEnd = Color(0xFFE4E7EB),
-    meshBgTop = Color(0xFFFFFFFF),
-    meshBgBottom = Color(0xFFFFFFFF),
+    cardBorder = Color(0xFFE1E5EA),
+    dialpadKeyBg = Color(0xFFE8ECF0),
+    callHeroGradientTop = Color(0xFFF4F6F8),
+    callHeroGradientBottom = Color(0xFFF4F6F8),
+    glassSurface = Color(0xFFFFFFFF),
+    glassSurfaceElevated = Color(0xFFEEF1F5),
+    glassBorderStart = Color(0xFFE1E5EA),
+    glassBorderEnd = Color(0xFFE1E5EA),
+    meshBgTop = Color(0xFFF4F6F8),
+    meshBgBottom = Color(0xFFF4F6F8),
     meshGlowCyan = Color.Transparent,
-    meshGlowIndigo = Color.Transparent
+    meshGlowIndigo = Color.Transparent,
+    dialpadKeySubLabel = Color(0xFF6B7580),
+    isDark = false
 )
 
 val LocalVoxSipColors = staticCompositionLocalOf { LightSemanticColors }

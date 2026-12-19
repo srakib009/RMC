@@ -1,5 +1,8 @@
 package com.example.ui.theme
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -8,8 +11,11 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 
 private val DarkColorScheme = darkColorScheme(
     primary = BluePrimaryDark,
@@ -48,17 +54,17 @@ private val LightColorScheme = lightColorScheme(
     onSecondaryContainer = OnGreenContainerLight,
     tertiary = IndigoTertiaryLight,
     background = LightBackground,
-    onBackground = Color(0xFF1F1F1F),
+    onBackground = Color(0xFF1B1F23),
     surface = LightSurface,
-    onSurface = Color(0xFF1F1F1F),
+    onSurface = Color(0xFF1B1F23),
     surfaceVariant = LightSurfaceVariant,
-    onSurfaceVariant = Color(0xFF5F6368),
-    surfaceContainerLow = Color(0xFFF8F9FA),
-    surfaceContainer = Color(0xFFF3F5F8),
+    onSurfaceVariant = Color(0xFF5F6B76),
+    surfaceContainerLow = Color(0xFFF8FAFC),
+    surfaceContainer = Color(0xFFEEF1F5),
     surfaceContainerHigh = LightSurfaceContainerHigh,
-    surfaceContainerHighest = Color(0xFFDDE0E4),
+    surfaceContainerHighest = Color(0xFFDDE2E8),
     outline = LightOutline,
-    outlineVariant = Color(0xFFE4E7EB),
+    outlineVariant = Color(0xFFE1E5EA),
     error = ErrorRedLight,
     onError = Color.White
 )
@@ -70,6 +76,12 @@ private val VoxSipShapes = Shapes(
     extraLarge = RoundedCornerShape(28.dp)
 )
 
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 @Composable
 fun VoxSipTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -77,6 +89,16 @@ fun VoxSipTheme(
 ) {
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
     val semanticColors = if (darkTheme) DarkSemanticColors else LightSemanticColors
+    val view = LocalView.current
+
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = view.context.findActivity()?.window ?: return@SideEffect
+            val insetsController = WindowCompat.getInsetsController(window, view)
+            insetsController.isAppearanceLightStatusBars = !darkTheme
+            insetsController.isAppearanceLightNavigationBars = !darkTheme
+        }
+    }
 
     CompositionLocalProvider(LocalVoxSipColors provides semanticColors) {
         MaterialTheme(
