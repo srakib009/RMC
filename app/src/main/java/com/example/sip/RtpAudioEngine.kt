@@ -148,6 +148,7 @@ class RtpAudioEngine(private val context: Context) {
         private var expectedSeq = -1
         private var lastFrame: ShortArray? = null
         private var consecutiveMisses = 0
+        private var fadeInPending = false
         private var targetSamples = MIN_TARGET
         private var lastUnderrunAtMs = 0L
         private var lastAdjustAtMs = 0L
@@ -196,7 +197,19 @@ class RtpAudioEngine(private val context: Context) {
                 consecutiveMisses++
                 lastUnderrunAtMs = nowMs
                 val last = lastFrame
-                val plc = if (consecutiveMisses == 1 && last != null) scaled(last, 0.5f, n) else null
+                fadeInPending = true
+                val plc = if (consecutiveMisses == 1 && last != null) {
+                    val fadeSamples = minOf(64, n) // 8 ms fade-out @ 8 kHz
+                    ShortArray(n) { i ->
+                        if (i < fadeSamples && i < last.size) {
+                            (last[i].toInt() * (fadeSamples - 1 - i) / fadeSamples).toShort()
+                        } else {
+                            0
+                        }
+                    }
+                } else {
+                    null
+                }
                 if (consecutiveMisses >= 3) {
                     primed = false
                     targetSamples = minOf(MAX_TARGET, targetSamples + 160)
@@ -212,6 +225,13 @@ class RtpAudioEngine(private val context: Context) {
             }
             val out = data.copyOf(n)
             data = data.copyOfRange(n, data.size)
+            if (fadeInPending) {
+                fadeInPending = false
+                val fadeSamples = minOf(64, n) // 8 ms fade-in @ 8 kHz
+                for (i in 0 until fadeSamples) {
+                    out[i] = (out[i].toInt() * (i + 1) / fadeSamples).toShort()
+                }
+            }
             out
         }
 
@@ -236,6 +256,7 @@ class RtpAudioEngine(private val context: Context) {
         val ssrc: Int = SecureRandom().nextInt(),
         val opusCodec: OpusStreamCodec? = null,
         val jitter: JitterBuffer = JitterBuffer(),
+        val hissGate: RxHissGate = RxHissGate(),
         @Volatile var lastRxAtMs: Long = 0L,
         @Volatile var jitterMs: Double = 0.0,
         var prevArrivalMs: Long = 0L,
@@ -707,6 +728,8 @@ class RtpAudioEngine(private val context: Context) {
                     "source=VOICE_COMMUNICATION, mode=IN_COMMUNICATION, route=${_audioRouteState.value.activeRoute}. " +
                     _effectsStatus.value.report
             )
+            val txProcessor = TxVoiceProcessor()
+            diagnosticLogger?.invoke("Audio: TX leveler + RX hiss gate enabled")
 
             val micBuffer = ShortArray(frameSamples)
             val silence = ShortArray(frameSamples)
@@ -740,6 +763,7 @@ class RtpAudioEngine(private val context: Context) {
                     if (read > 0) {
                         if (read < micRaw.size) java.util.Arrays.fill(micRaw, read, micRaw.size, 0.toShort())
                         if (down != null) down.process(micRaw, micBuffer) else System.arraycopy(micRaw, 0, micBuffer, 0, frameSamples)
+                        txProcessor.process(micBuffer, frameSamples)
                         micBuffer
                     } else {
                         // A dead recorder must not silence the whole call: reopen it (at most every 500 ms).
@@ -764,7 +788,10 @@ class RtpAudioEngine(private val context: Context) {
                 val now = System.currentTimeMillis()
                 val farFrames = HashMap<String, ShortArray>()
                 for (leg in activeLegs) {
-                    leg.jitter.pop(frameSamples, now)?.let { farFrames[leg.callId] = it }
+                    leg.jitter.pop(frameSamples, now)?.let { frame ->
+                        leg.hissGate.process(frame, frame.size)
+                        farFrames[leg.callId] = frame
+                    }
                 }
                 for (leg in activeLegs) {
                     val far = farFrames[leg.callId]
