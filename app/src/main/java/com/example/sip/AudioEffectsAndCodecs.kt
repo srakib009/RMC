@@ -1,6 +1,8 @@
 package com.example.sip
 
+import android.content.ContentValues
 import android.content.Context
+import android.provider.MediaStore
 import android.media.MediaCodec
 import android.media.MediaCodecList
 import android.media.MediaFormat
@@ -326,31 +328,113 @@ class WavCallRecorder(private val context: Context) {
     private var raf: RandomAccessFile? = null
     private var outputFile: File? = null
     private var dataBytesWritten: Int = 0
+    private var framesSinceHeader: Int = 0
     private var startedAtMs: Long = 0L
     private var peerName: String = ""
     private var peerUri: String = ""
 
+    /** Human-readable reason of the last failed start(), for the SIP trace console. */
+    @Volatile
+    var lastError: String = ""
+        private set
+
     val isRecording: Boolean
         get() = synchronized(lock) { raf != null }
+
+    val bytesWritten: Int
+        get() = synchronized(lock) { dataBytesWritten }
+
+    private fun buildHeader(dataBytes: Int): ByteArray {
+        val sampleRate = 8000
+        val channels = 1
+        val bitsPerSample = 16
+        val byteRate = sampleRate * channels * bitsPerSample / 8
+        return ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
+            put("RIFF".toByteArray(Charsets.US_ASCII))
+            putInt(36 + dataBytes)
+            put("WAVE".toByteArray(Charsets.US_ASCII))
+            put("fmt ".toByteArray(Charsets.US_ASCII))
+            putInt(16) // PCM chunk size
+            putShort(1.toShort()) // PCM format
+            putShort(channels.toShort())
+            putInt(sampleRate)
+            putInt(byteRate)
+            putShort((channels * bitsPerSample / 8).toShort())
+            putShort(bitsPerSample.toShort())
+            put("data".toByteArray(Charsets.US_ASCII))
+            putInt(dataBytes)
+        }.array()
+    }
+
+    /** Rewrites the WAV header for the data written so far, so the file stays playable even if the app dies mid-call. */
+    private fun refreshHeaderLocked(handle: RandomAccessFile) {
+        val end = 44L + dataBytesWritten
+        handle.seek(0)
+        handle.write(buildHeader(dataBytesWritten))
+        handle.seek(end)
+        framesSinceHeader = 0
+    }
+
+    /**
+     * Copies a finished recording into the phone's shared storage so it shows up in file managers:
+     * /storage/emulated/0/Recordings/RM Caller/ (Android 12+) or /storage/emulated/0/Music/RM Caller/ (Android 10-11).
+     * Uses MediaStore, so no storage permission is needed. Call from a background thread.
+     * Returns a human-readable result for the trace console.
+     */
+    fun exportToPublicStorage(file: File): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return "public copy skipped (needs Android 10+), file stays in app storage"
+        }
+        return try {
+            val relPath = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) "Recordings/RM Caller" else "Music/RM Caller"
+            val values = ContentValues().apply {
+                put(MediaStore.Audio.Media.DISPLAY_NAME, file.name)
+                put(MediaStore.Audio.Media.MIME_TYPE, "audio/x-wav")
+                put(MediaStore.Audio.Media.RELATIVE_PATH, relPath)
+                put(MediaStore.Audio.Media.IS_PENDING, 1)
+            }
+            val resolver = context.contentResolver
+            val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            val uri = resolver.insert(collection, values)
+                ?: throw java.io.IOException("MediaStore insert returned null")
+            val out = resolver.openOutputStream(uri)
+                ?: throw java.io.IOException("cannot open output stream")
+            out.use { o -> file.inputStream().use { it.copyTo(o) } }
+            values.clear()
+            values.put(MediaStore.Audio.Media.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+            "public copy saved to /storage/emulated/0/$relPath/${file.name}"
+        } catch (t: Throwable) {
+            "public copy failed: ${t.javaClass.simpleName}: ${t.message}"
+        }
+    }
 
     fun start(peerName: String, peerUri: String): Boolean {
         synchronized(lock) {
             if (raf != null) return true
-            return runCatching {
-                val dir = File(context.filesDir, "call_recordings").apply { mkdirs() }
+            lastError = ""
+            return try {
+                val dir = File(context.filesDir, "call_recordings")
+                if (!dir.exists() && !dir.mkdirs()) {
+                    throw java.io.IOException("cannot create ${dir.absolutePath}")
+                }
                 val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
                 val safePeer = peerName.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(20).ifBlank { "sip" }
                 val file = File(dir, "RM_${safePeer}_$stamp.wav")
                 val handle = RandomAccessFile(file, "rw")
-                handle.write(ByteArray(44)) // reserve WAV header
+                handle.write(buildHeader(0)) // valid (empty) header from the first byte
                 raf = handle
                 outputFile = file
                 dataBytesWritten = 0
+                framesSinceHeader = 0
                 startedAtMs = System.currentTimeMillis()
                 this.peerName = peerName
                 this.peerUri = peerUri
                 true
-            }.getOrDefault(false)
+            } catch (t: Throwable) {
+                lastError = "${t.javaClass.simpleName}: ${t.message}"
+                false
+            }
         }
     }
 
@@ -367,9 +451,13 @@ class WavCallRecorder(private val context: Context) {
                 bytes[i * 2] = (mixed and 0xFF).toByte()
                 bytes[i * 2 + 1] = ((mixed shr 8) and 0xFF).toByte()
             }
-            runCatching {
+            try {
                 handle.write(bytes)
                 dataBytesWritten += bytes.size
+                framesSinceHeader++
+                if (framesSinceHeader >= 50) refreshHeaderLocked(handle) // about once per second
+            } catch (t: Throwable) {
+                lastError = "write failed: ${t.javaClass.simpleName}: ${t.message}"
             }
         }
     }
@@ -381,29 +469,12 @@ class WavCallRecorder(private val context: Context) {
             raf = null
             outputFile = null
 
-            runCatching {
-                val sampleRate = 8000
-                val channels = 1
-                val bitsPerSample = 16
-                val byteRate = sampleRate * channels * bitsPerSample / 8
-                val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
-                    put("RIFF".toByteArray(Charsets.US_ASCII))
-                    putInt(36 + dataBytesWritten)
-                    put("WAVE".toByteArray(Charsets.US_ASCII))
-                    put("fmt ".toByteArray(Charsets.US_ASCII))
-                    putInt(16) // PCM chunk size
-                    putShort(1.toShort()) // PCM format
-                    putShort(channels.toShort())
-                    putInt(sampleRate)
-                    putInt(byteRate)
-                    putShort((channels * bitsPerSample / 8).toShort())
-                    putShort(bitsPerSample.toShort())
-                    put("data".toByteArray(Charsets.US_ASCII))
-                    putInt(dataBytesWritten)
-                }.array()
-                handle.seek(0)
-                handle.write(header)
-                handle.close()
+            try {
+                refreshHeaderLocked(handle)
+            } catch (t: Throwable) {
+                lastError = "header failed: ${t.javaClass.simpleName}: ${t.message}"
+            } finally {
+                runCatching { handle.close() }
             }
 
             val durationSec = (dataBytesWritten / 16000L).coerceAtLeast(

@@ -481,6 +481,11 @@ class RtpAudioEngine(private val context: Context) {
         if (wavRecorder.isRecording) return true
         val ok = wavRecorder.start(peerName, peerUri)
         _isRecording.value = ok
+        if (!ok) {
+            diagnosticLogger?.invoke("Recording: could not start (${wavRecorder.lastError})")
+        } else if (!isAudioRunning) {
+            diagnosticLogger?.invoke("Recording: started but the audio loop is not running, nothing will be captured until a call is active")
+        }
         if (ok) {
             _recordingSeconds.value = 0L
             recTimerJob?.cancel()
@@ -500,6 +505,22 @@ class RtpAudioEngine(private val context: Context) {
         val completed = wavRecorder.stop()
         _isRecording.value = false
         _recordingSeconds.value = 0L
+        if (completed != null) {
+            if (completed.fileSizeBytes <= 44L) {
+                diagnosticLogger?.invoke("Recording: WARNING file has no audio data (0 frames were written)")
+            } else {
+                diagnosticLogger?.invoke("Recording: saved ${completed.fileSizeBytes} bytes, ~${completed.durationSeconds}s")
+            }
+            if (wavRecorder.lastError.isNotEmpty()) {
+                diagnosticLogger?.invoke("Recording: last error was ${wavRecorder.lastError}")
+            }
+            if (completed.fileSizeBytes > 44L) {
+                scope.launch(Dispatchers.IO) {
+                    val msg = wavRecorder.exportToPublicStorage(java.io.File(completed.filePath))
+                    diagnosticLogger?.invoke("Recording: $msg")
+                }
+            }
+        }
         return completed
     }
 
