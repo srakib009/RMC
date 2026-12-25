@@ -63,6 +63,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
@@ -77,6 +82,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import com.example.R
 import com.example.data.DevicePhoneContact
 import com.example.data.SipContactEntity
@@ -290,12 +296,18 @@ fun ActiveCallOverlay(
                     }
 
                     // Middle area: scrollable only if space is tight; keeps top and bottom fixed
-                    Column(
+                    BoxWithConstraints(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
+                    ) {
+                    // Height left for meters + codec card after the paddings below
+                    val cardAreaHeight = maxHeight - 16.dp
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
                             .verticalScroll(rememberScrollState())
-                            .padding(vertical = 10.dp),
+                            .padding(vertical = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
@@ -416,11 +428,12 @@ fun ActiveCallOverlay(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
+                                    .padding(vertical = 4.dp)
+                                    .shrinkToFit(cardAreaHeight),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 AudioLevelBars(Modifier.padding(horizontal = 24.dp))
-                                Spacer(modifier = Modifier.height(16.dp))
+                                Spacer(modifier = Modifier.height(8.dp))
                                 CallAudioInfoCard(
                                     codec = primaryCall.codec.name,
                                     transport = primaryCall.transport.label,
@@ -439,6 +452,7 @@ fun ActiveCallOverlay(
                         ) {
                             InCallDtmfGrid(onSendDtmf = onSendDtmf)
                         }
+                    }
                     }
 
                     // Bottom Controls: fixed at bottom
@@ -482,7 +496,7 @@ fun ActiveCallOverlay(
                     } else {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 20.dp)
@@ -637,6 +651,22 @@ fun ActiveCallOverlay(
     }
 }
 
+/** Scales content down (never below 75%) so it fits in [maxHeight] instead of being clipped. */
+private fun Modifier.shrinkToFit(maxHeight: Dp): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+    val limit = maxHeight.roundToPx().coerceAtLeast(0)
+    val factor = if (placeable.height > limit) {
+        (limit.toFloat() / placeable.height).coerceAtLeast(0.75f)
+    } else 1f
+    layout(placeable.width, (placeable.height * factor).roundToInt()) {
+        placeable.placeWithLayer(0, 0) {
+            scaleX = factor
+            scaleY = factor
+            transformOrigin = TransformOrigin(0.5f, 0f)
+        }
+    }
+}
+
 @Composable
 private fun StatusPillBadge(
     text: String,
@@ -708,7 +738,7 @@ private fun CallControlGlassButton(
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             modifier = Modifier
-                .size(64.dp)
+                .size(60.dp)
                 .scale(scale)
                 .clip(CircleShape)
                 .background(fillBrush)

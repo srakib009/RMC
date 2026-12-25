@@ -178,8 +178,8 @@ fun CallAudioInfoCard(
         border = BorderStroke(1.dp, onSurface.copy(alpha = 0.08f))
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -187,7 +187,7 @@ fun CallAudioInfoCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(32.dp)
                         .clip(CircleShape)
                         .background(primary.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center
@@ -196,7 +196,7 @@ fun CallAudioInfoCard(
                         imageVector = Icons.Rounded.GraphicEq,
                         contentDescription = null,
                         tint = primary,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
@@ -214,11 +214,11 @@ fun CallAudioInfoCard(
                 }
                 if (isActive) ActiveBadge()
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FeaturePill(Icons.Rounded.GraphicEq, "Echo cancel", echoCancel, Modifier.weight(1f))
                 FeaturePill(Icons.Rounded.VerifiedUser, "Noise cancel", noiseCancel, Modifier.weight(1f))
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FeaturePill(Icons.Rounded.Bolt, "Voice boost", voiceBoost, Modifier.weight(1f))
                 FeaturePill(Icons.Rounded.BarChart, "Hiss filter", hissFilter, Modifier.weight(1f))
             }
@@ -257,17 +257,17 @@ private fun FeaturePill(icon: ImageVector, text: String, on: Boolean, modifier: 
     val onSurface = MaterialTheme.colorScheme.onSurface
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(onSurface.copy(alpha = 0.07f))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = if (on) Color(0xFF34C759) else onSurface.copy(alpha = 0.35f),
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(16.dp)
         )
         Text(
             text = text,
