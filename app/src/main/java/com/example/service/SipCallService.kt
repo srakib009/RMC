@@ -157,12 +157,19 @@ class SipCallService : Service() {
     private fun ensureChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            // Channel settings cannot change after creation, so a new channel id is used
+            // to make the call notification fully visible on the lock screen.
+            nm.deleteNotificationChannel(OLD_CHANNEL_ID)
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 getString(R.string.call_service_channel_name),
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
                 description = getString(R.string.call_service_channel_desc)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                setSound(null, null)
+                enableVibration(false)
+                setShowBadge(false)
             }
             nm.createNotificationChannel(channel)
         }
@@ -205,6 +212,7 @@ class SipCallService : Service() {
                 }
             }
             .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(openIntent)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, getString(R.string.action_end_call), endIntent)
             .build()
@@ -217,7 +225,8 @@ class SipCallService : Service() {
     }
 
     companion object {
-        private const val CHANNEL_ID = "rm_caller_active_calls"
+        private const val OLD_CHANNEL_ID = "rm_caller_active_calls"
+        private const val CHANNEL_ID = "rm_caller_active_calls_v2"
         private const val NOTIFICATION_ID = 4201
         const val ACTION_START = "com.example.action.START_CALL_SERVICE"
         const val ACTION_STOP = "com.example.action.STOP_CALL_SERVICE"

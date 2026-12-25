@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -156,6 +157,29 @@ private fun RmCallerAppRoot(viewModel: VoxSipViewModel) {
     val registrationStatus by viewModel.registrationStatus.collectAsStateWithLifecycle()
     val amarIpBalance by viewModel.amarIpBalance.collectAsStateWithLifecycle()
     val calls by viewModel.calls.collectAsStateWithLifecycle()
+
+    // While a call is running: Back sends the app to the background (the call keeps going),
+    // and the app may show over the lock screen so the call can be seen and controlled.
+    val hasActiveCall = calls.isNotEmpty()
+    BackHandler(enabled = hasActiveCall) {
+        (context as? android.app.Activity)?.moveTaskToBack(true)
+    }
+    DisposableEffect(hasActiveCall) {
+        val act = context as? android.app.Activity
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            act?.setShowWhenLocked(hasActiveCall)
+        } else {
+            @Suppress("DEPRECATION")
+            if (hasActiveCall) {
+                act?.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+            } else {
+                act?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+            }
+        }
+        onDispose {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) act?.setShowWhenLocked(false)
+        }
+    }
     val isConferenceMode by viewModel.isConferenceMode.collectAsStateWithLifecycle()
     val isRecording by viewModel.isRecording.collectAsStateWithLifecycle()
     val recordingSeconds by viewModel.recordingSeconds.collectAsStateWithLifecycle()

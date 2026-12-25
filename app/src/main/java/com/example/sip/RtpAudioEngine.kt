@@ -570,6 +570,7 @@ class RtpAudioEngine(private val context: Context) {
         toneGenerator = null
 
         restoreAudioSession()
+        AudioLevels.reset()
     }
 
     fun sendDtmf(digit: Char) {
@@ -803,6 +804,7 @@ class RtpAudioEngine(private val context: Context) {
                     delay(20)
                     silence
                 }
+                if (isMuted) AudioLevels.postMicSilence() else AudioLevels.postMic(nearPcm, frameSamples)
 
                 // Mix far-end audio for speaker playback (and call recording)
                 val farMix = ShortArray(frameSamples)
@@ -824,6 +826,7 @@ class RtpAudioEngine(private val context: Context) {
                         }
                     }
                 }
+                AudioLevels.postSpeaker(farMix, frameSamples)
                 if (activeLegs.isNotEmpty() && track != null) {
                     val out = if (up != null) {
                         up.process(farMix, playBuf)
