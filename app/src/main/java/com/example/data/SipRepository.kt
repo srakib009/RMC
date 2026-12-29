@@ -118,6 +118,13 @@ class SipRepository(
         sipEngine.unregister()
     }
 
+    /** Re-registers the active account after a network change, unless a call is in progress. */
+    suspend fun reconnectActiveAccountIfIdle() {
+        if (sipEngine.calls.value.isNotEmpty()) return
+        val active = accountDao.getActiveAccount()?.toConfig() ?: return
+        sipEngine.register(active)
+    }
+
     suspend fun deleteAccount(accountId: Long) {
         val active = accountDao.getActiveAccount()
         if (active?.id == accountId) {

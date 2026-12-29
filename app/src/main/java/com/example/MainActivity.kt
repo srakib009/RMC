@@ -60,6 +60,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -72,6 +74,7 @@ import androidx.navigation.compose.rememberNavController
 import com.example.data.AppThemeMode
 import com.example.data.PhoneContactsProvider
 import com.example.service.SipCallService
+import com.example.service.SipKeepAliveService
 import com.example.sip.RegistrationState
 import com.example.sip.SipAccountConfig
 import com.example.ui.VoxSipViewModel
@@ -90,6 +93,7 @@ import com.example.ui.screens.SipConsoleSheet
 import com.example.ui.theme.LocalVoxSipColors
 import com.example.ui.theme.VoxSipTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private const val ROUTE_KEYPAD = "keypad"
@@ -117,6 +121,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val app = application as VoxSipApplication
+        handleIncomingCallIntent(intent)
         setContent {
             val viewModel: VoxSipViewModel = viewModel(
                 factory = VoxSipViewModel.Factory(app.repository)
@@ -132,6 +137,23 @@ class MainActivity : ComponentActivity() {
                 RmCallerAppRoot(viewModel = viewModel)
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingCallIntent(intent)
+    }
+
+    /** "Answer" button of the incoming-call notification: the app is visible now, so the microphone may be used. */
+    private fun handleIncomingCallIntent(intent: android.content.Intent?) {
+        if (intent?.action != SipKeepAliveService.ACTION_ANSWER_CALL) return
+        val callId = intent.getStringExtra(SipKeepAliveService.EXTRA_CALL_ID) ?: return
+        intent.action = null // do not answer again after a rotation / recreate
+        val micGranted = androidx.core.content.ContextCompat.checkSelfPermission(
+            this, android.Manifest.permission.RECORD_AUDIO
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (micGranted) (application as VoxSipApplication).repository.answerCall(callId)
     }
 }
 
