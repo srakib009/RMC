@@ -87,6 +87,8 @@ import com.example.ui.screens.AccountsScreen
 import com.example.ui.screens.ActiveCallOverlay
 import com.example.ui.screens.AmarIpPortalSheet
 import com.example.ui.screens.ContactsScreen
+import com.example.ui.components.BottomBarItem
+import com.example.ui.components.CompactBottomBar
 import com.example.ui.screens.KeypadScreen
 import com.example.ui.screens.RecentsScreen
 import com.example.ui.screens.SipConsoleSheet
@@ -119,9 +121,16 @@ private val NAV_ITEMS = listOf(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        prepareWindowForIncomingCall()
         enableEdgeToEdge()
         val app = application as VoxSipApplication
         handleIncomingCallIntent(intent)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                app.repository.registrationStatus.first { it.state == RegistrationState.REGISTERED }
+                maybeAskFullScreenPermission()
+            }
+        }
         setContent {
             val viewModel: VoxSipViewModel = viewModel(
                 factory = VoxSipViewModel.Factory(app.repository)
@@ -140,9 +149,48 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
+        // Must happen before the activity becomes visible, otherwise the keyguard keeps it hidden.
+        prepareWindowForIncomingCall()
         super.onNewIntent(intent)
         setIntent(intent)
         handleIncomingCallIntent(intent)
+    }
+
+    /**
+     * An earlier call screen cleared "show when locked" again, so an already existing activity instance would stay
+     * hidden behind the lock screen when the full-screen notification brings it up. Set the flags again whenever a
+     * call is ringing/active.
+     */
+    private fun prepareWindowForIncomingCall() {
+        val app = application as? VoxSipApplication ?: return
+        if (app.repository.calls.value.isEmpty()) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        } else {
+            @Suppress("DEPRECATION")
+            window.addFlags(
+                android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                    android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            )
+        }
+    }
+
+    /** Android 14+: asked once. Without it the incoming-call screen cannot open over the lock screen. */
+    private fun maybeAskFullScreenPermission() {
+        if (Build.VERSION.SDK_INT < 34) return
+        val nm = getSystemService(android.app.NotificationManager::class.java) ?: return
+        if (nm.canUseFullScreenIntent()) return
+        val prefs = getSharedPreferences("rm_caller_background", MODE_PRIVATE)
+        if (prefs.getBoolean("fullscreen_prompt_shown", false)) return
+        prefs.edit().putBoolean("fullscreen_prompt_shown", true).apply()
+        runCatching {
+            startActivity(
+                android.content.Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
+                    data = android.net.Uri.parse("package:$packageName")
+                }
+            )
+        }
     }
 
     /** "Answer" button of the incoming-call notification: the app is visible now, so the microphone may be used. */
@@ -226,6 +274,7 @@ private fun RmCallerAppRoot(viewModel: VoxSipViewModel) {
     val isLoadingPhoneContacts by viewModel.isLoadingPhoneContacts.collectAsStateWithLifecycle()
     val contactSearch by viewModel.contactSearchQuery.collectAsStateWithLifecycle()
     val dialInput by viewModel.dialInput.collectAsStateWithLifecycle()
+    val dialInputIsRedial by viewModel.dialInputIsRedial.collectAsStateWithLifecycle()
     val isUriMode by viewModel.isUriKeyboardMode.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
 
@@ -393,34 +442,28 @@ private fun RmCallerAppRoot(viewModel: VoxSipViewModel) {
                 contentWindowInsets = WindowInsets.safeDrawing,
                 bottomBar = {
                     if (!useRail) {
-                        NavigationBar(
-                            containerColor = semantic.glassSurfaceElevated,
-                            tonalElevation = 0.dp
-                        ) {
-                            NAV_ITEMS.forEach { item ->
-                                val selected = currentRoute == item.route
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = {
-                                        navController.navigate(item.route) {
-                                            popUpTo(navController.graph.findStartDestination().id) {
-                                                saveState = true
-                                            }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    },
-                                    icon = {
-                                        Icon(
-                                            imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                            contentDescription = stringResource(item.labelRes)
-                                        )
-                                    },
-                                    label = { Text(stringResource(item.labelRes)) },
-                                    modifier = Modifier.testTag(item.testTag)
-                                )
-                            }
+                        val barItems = NAV_ITEMS.map {
+                            BottomBarItem(
+                                route = it.route,
+                                label = stringResource(it.labelRes),
+                                selectedIcon = it.selectedIcon,
+                                unselectedIcon = it.unselectedIcon,
+                                testTag = it.testTag
+                            )
                         }
+                        CompactBottomBar(
+                            items = barItems,
+                            currentRoute = currentRoute,
+                            onNavigate = { route ->
+                                navController.navigate(route) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            }
+                        )
                     }
                 }
             ) { innerPadding ->
@@ -500,6 +543,7 @@ private fun RmCallerAppRoot(viewModel: VoxSipViewModel) {
                             composable(ROUTE_KEYPAD) {
                                 KeypadScreen(
                                     dialInput = dialInput,
+                                    isRedialNumber = dialInputIsRedial,
                                     isUriMode = isUriMode,
                                     hasAccounts = accounts.isNotEmpty(),
                                     registrationStatus = registrationStatus,

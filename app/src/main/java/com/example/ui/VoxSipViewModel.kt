@@ -119,8 +119,13 @@ class VoxSipViewModel(private val repository: SipRepository) : ViewModel() {
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    private val _dialInput = MutableStateFlow("")
+    // The keypad starts out showing the last dialed number (like a conventional dialer). While it is only
+    // "auto-filled" (isRedial = true) the first typed digit replaces it, so a new number always takes priority.
+    private val _dialInput = MutableStateFlow(repository.lastDialedNumber())
     val dialInput: StateFlow<String> = _dialInput.asStateFlow()
+
+    private val _dialInputIsRedial = MutableStateFlow(_dialInput.value.isNotEmpty())
+    val dialInputIsRedial: StateFlow<Boolean> = _dialInputIsRedial.asStateFlow()
 
     private val _isUriKeyboardMode = MutableStateFlow(false)
     val isUriKeyboardMode: StateFlow<Boolean> = _isUriKeyboardMode.asStateFlow()
@@ -132,7 +137,12 @@ class VoxSipViewModel(private val repository: SipRepository) : ViewModel() {
     private var playbackTickerJob: Job? = null
 
     fun appendDialChar(char: Char) {
-        _dialInput.value += char
+        if (_dialInputIsRedial.value) {
+            _dialInput.value = char.toString()
+            _dialInputIsRedial.value = false
+        } else {
+            _dialInput.value += char
+        }
         if (settings.value.dtmfTonesEnabled) {
             repository.playDialpadTone(char)
         }
@@ -140,16 +150,19 @@ class VoxSipViewModel(private val repository: SipRepository) : ViewModel() {
 
     fun backspaceDialInput() {
         val current = _dialInput.value
+        _dialInputIsRedial.value = false
         if (current.isNotEmpty()) {
             _dialInput.value = current.dropLast(1)
         }
     }
 
     fun clearDialInput() {
+        _dialInputIsRedial.value = false
         _dialInput.value = ""
     }
 
     fun setDialInput(value: String) {
+        _dialInputIsRedial.value = false
         _dialInput.value = value
     }
 
@@ -183,6 +196,15 @@ class VoxSipViewModel(private val repository: SipRepository) : ViewModel() {
         val trimmed = target.trim()
         if (trimmed.isEmpty()) return
         repository.makeCall(trimmed)
+        rememberLastDialed(trimmed)
+    }
+
+    /** Only a real call attempt (non-empty, contains a digit/letter) updates the last dialed number. */
+    private fun rememberLastDialed(number: String) {
+        if (!number.any { it.isLetterOrDigit() }) return
+        repository.saveLastDialedNumber(number)
+        _dialInput.value = number
+        _dialInputIsRedial.value = true
     }
 
     fun answerCall(callId: String) = repository.answerCall(callId)

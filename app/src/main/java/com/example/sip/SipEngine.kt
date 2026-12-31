@@ -764,6 +764,35 @@ class SipEngine(
             "INVITE" -> {
                 val existing = dialogs[callId]
                 if (existing != null) {
+                    // A repeated INVITE for a call that has not been answered yet must NEVER get a 200 OK:
+                    // a 200 confirms the call, so the caller is told "answered" and billing starts even though
+                    // the user is still looking at the ringing screen. Only keep it ringing.
+                    val stillRinging = existing.direction == CallDirection.INCOMING &&
+                        _calls.value.firstOrNull { it.callId == callId }?.phase == CallPhase.INCOMING_RINGING
+                    if (stillRinging) {
+                        existing.incomingInvite = req // final answer must use the newest INVITE transaction
+                        if (req.body.isNotBlank()) {
+                            SipProtocol.parseRemoteSdp(
+                                req.body,
+                                OpusCodecAvailability.isSupported,
+                                SipProtocol.localCodecPreference(account.preferredCodec, OpusCodecAvailability.isSupported)
+                            )?.let { existing.remoteSdp = it }
+                        }
+                        sendRawSip(
+                            SipProtocol.buildResponse(
+                                request = req,
+                                statusCode = 180,
+                                reasonPhrase = "Ringing",
+                                localIp = localIp,
+                                localPort = localPort,
+                                localUsername = account.username,
+                                transport = account.transport,
+                                toTag = existing.toTag
+                            ),
+                            "180 Ringing (repeated INVITE)"
+                        )
+                        return
+                    }
                     val ok = SipProtocol.buildResponse(
                         request = req,
                         statusCode = 200,
@@ -843,7 +872,8 @@ class SipEngine(
                     statusNote = "Incoming SIP call"
                 )
                 _calls.value = _calls.value + incomingState
-                startRingback(isIncoming = true)
+                // The background service plays the real ringtone; keep the plain tone only as a fallback.
+                if (!com.example.service.SipKeepAliveService.isRunning) startRingback(isIncoming = true)
             }
             "CANCEL" -> {
                 val dialog = dialogs[callId]

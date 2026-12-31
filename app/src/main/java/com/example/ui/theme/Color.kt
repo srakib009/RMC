@@ -5,9 +5,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 // Clean Material 3 / Google Phone — Dark Neutral Palette (#121212 grey, not blue-black)
-val DarkBackground = Color(0xFF121212)
-val DarkSurface = Color(0xFF121212)
-val DarkSurfaceVariant = Color(0xFF202124)
+val DarkBackground = Color(0xFF111214)
+val DarkSurface = Color(0xFF111214)
+val DarkSurfaceVariant = Color(0xFF1C1D20)
 val DarkSurfaceContainerHigh = Color(0xFF2C2D30)
 val DarkOutline = Color(0xFF3C4043)
 
@@ -63,7 +63,9 @@ data class VoxSipSemanticColors(
     val meshGlowCyan: Color,
     val meshGlowIndigo: Color,
     val dialpadKeySubLabel: Color = Color(0xFF9AA0A6).copy(alpha = 0.72f),
-    val isDark: Boolean = true
+    val isDark: Boolean = true,
+    /** Deep forest green used for the primary call action and the active-tab indicator. */
+    val accentGreen: Color = Color(0xFF1B6B3A)
 )
 
 val DarkSemanticColors = VoxSipSemanticColors(
@@ -71,16 +73,16 @@ val DarkSemanticColors = VoxSipSemanticColors(
     signalAmber = Color(0xFFE3B341),
     signalRed = Color(0xFFE5484D),
     signalCyan = Color(0xFFA8C7FA),
-    cardBorder = Color(0xFF2C2D30),
-    dialpadKeyBg = Color(0xFF232427),
-    callHeroGradientTop = Color(0xFF121212),
-    callHeroGradientBottom = Color(0xFF121212),
-    glassSurface = Color(0xFF1B1C1E),
-    glassSurfaceElevated = Color(0xFF1F2022),
-    glassBorderStart = Color(0xFF2E3033),
-    glassBorderEnd = Color(0xFF2E3033),
-    meshBgTop = Color(0xFF121212),
-    meshBgBottom = Color(0xFF121212),
+    cardBorder = Color(0xFF2A2B2F),
+    dialpadKeyBg = Color(0xFF1C1D20),
+    callHeroGradientTop = Color(0xFF111214),
+    callHeroGradientBottom = Color(0xFF111214),
+    glassSurface = Color(0xFF1C1D20),
+    glassSurfaceElevated = Color(0xFF17181B),
+    glassBorderStart = Color(0xFF2A2B2F),
+    glassBorderEnd = Color(0xFF2A2B2F),
+    meshBgTop = Color(0xFF111214),
+    meshBgBottom = Color(0xFF111214),
     meshGlowCyan = Color.Transparent,
     meshGlowIndigo = Color.Transparent,
     dialpadKeySubLabel = Color(0xFF9AA0A6).copy(alpha = 0.72f),
@@ -105,7 +107,8 @@ val LightSemanticColors = VoxSipSemanticColors(
     meshGlowCyan = Color.Transparent,
     meshGlowIndigo = Color.Transparent,
     dialpadKeySubLabel = Color(0xFF6B7580),
-    isDark = false
+    isDark = false,
+    accentGreen = Color(0xFF1E8E3E)
 )
 
 val LocalVoxSipColors = staticCompositionLocalOf { LightSemanticColors }

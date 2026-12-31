@@ -72,6 +72,7 @@ class SipKeepAliveService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
         ensureChannels()
     }
 
@@ -388,6 +389,7 @@ class SipKeepAliveService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        isRunning = false
         scope.cancel()
         runCatching {
             networkCallback?.let {
@@ -401,6 +403,11 @@ class SipKeepAliveService : Service() {
     }
 
     companion object {
+        /** True while this service is alive; it plays the incoming-call ringtone itself. */
+        @Volatile
+        var isRunning: Boolean = false
+            private set
+
         const val ACTION_STOP = "com.example.action.STOP_KEEPALIVE"
         const val ACTION_TOGGLE_KEEP_AWAKE = "com.example.action.TOGGLE_KEEP_AWAKE"
         const val ACTION_DECLINE = "com.example.action.DECLINE_CALL"

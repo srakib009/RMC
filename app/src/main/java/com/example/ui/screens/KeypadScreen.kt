@@ -10,6 +10,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -56,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -99,7 +101,8 @@ fun KeypadScreen(
     onCallClick: () -> Unit,
     onOpenAccountLogin: () -> Unit,
     modifier: Modifier = Modifier,
-    frequentNumbers: List<FrequentNumber> = emptyList()
+    frequentNumbers: List<FrequentNumber> = emptyList(),
+    isRedialNumber: Boolean = false
 ) {
     val semantic = LocalVoxSipColors.current
     val isRegistered = registrationStatus.state == RegistrationState.REGISTERED
@@ -107,20 +110,20 @@ fun KeypadScreen(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 18.dp),
         contentAlignment = Alignment.TopCenter
     ) {
         val hintOverhead = if (hasAccounts && !isRegistered) 24.dp else 0.dp
-        val minTopZone = if (!hasAccounts || !hasMicPermission) 136.dp else 112.dp
-        val middleZoneHeight = 66.dp
-        val rowSpacing = if (maxHeight < 580.dp) 10.dp else 12.dp
-        val colSpacing = if (maxWidth < 350.dp) 12.dp else 16.dp
-        val callButtonSize = if (maxHeight < 580.dp) 56.dp else 62.dp
+        val minTopZone = if (!hasAccounts || !hasMicPermission) 120.dp else 92.dp
+        val middleZoneHeight = 72.dp
+        val rowSpacing = if (maxHeight < 580.dp) 9.dp else 12.dp
+        val colSpacing = if (maxWidth < 350.dp) 14.dp else 20.dp
+        val callButtonSize = if (maxHeight < 580.dp) 58.dp else 64.dp
         val bottomChrome = (rowSpacing * 3) + 14.dp + callButtonSize + hintOverhead + 12.dp
 
         val maxKeyFromHeight = (maxHeight - minTopZone - middleZoneHeight - bottomChrome) / 4f
         val maxKeyFromWidth = (maxWidth.coerceAtMost(420.dp) - (colSpacing * 2) - 8.dp) / 3f
-        val keySize = minOf(maxKeyFromHeight, maxKeyFromWidth).coerceIn(52.dp, 62.dp)
+        val keySize = minOf(maxKeyFromHeight, maxKeyFromWidth).coerceIn(50.dp, 68.dp)
 
         Column(
             modifier = Modifier
@@ -159,8 +162,9 @@ fun KeypadScreen(
                 ) {
                     Text(
                         text = "Frequent",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.6.sp),
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
                         modifier = Modifier.padding(start = 2.dp, top = 2.dp)
                     )
 
@@ -176,7 +180,7 @@ fun KeypadScreen(
                     } else {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             frequentNumbers.take(3).forEachIndexed { index, item ->
                                 FrequentNumberCard(
@@ -252,26 +256,43 @@ fun KeypadScreen(
                                 )
                             }
 
-                            Text(
-                                text = dialInput,
-                                style = MaterialTheme.typography.headlineLarge.copy(
-                                    fontSize = when {
-                                        dialInput.length > 15 -> 22.sp
-                                        dialInput.length > 11 -> 26.sp
-                                        else -> 32.sp
-                                    },
-                                    fontWeight = FontWeight.Normal,
-                                    fontFeatureSettings = "tnum",
-                                    letterSpacing = 0.5.sp
-                                ),
-                                color = MaterialTheme.colorScheme.onBackground,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center,
+                            Column(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .padding(horizontal = 4.dp)
-                            )
+                                    .padding(horizontal = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                if (isRedialNumber && dialInput.isNotEmpty()) {
+                                    Text(
+                                        text = "LAST DIALED",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 10.sp,
+                                            letterSpacing = 1.4.sp
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                        modifier = Modifier.testTag("last_dialed_caption")
+                                    )
+                                }
+                                Text(
+                                    text = dialInput,
+                                    style = MaterialTheme.typography.headlineLarge.copy(
+                                        fontSize = when {
+                                            dialInput.length > 15 -> 24.sp
+                                            dialInput.length > 11 -> 29.sp
+                                            else -> 36.sp
+                                        },
+                                        fontWeight = FontWeight.Normal,
+                                        fontFeatureSettings = "tnum",
+                                        letterSpacing = 0.6.sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.testTag("dial_number_display")
+                                )
+                            }
 
                             Box(
                                 modifier = Modifier.size(48.dp),
@@ -334,8 +355,8 @@ fun KeypadScreen(
                         onClick = onOpenAccountLogin,
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
+                            containerColor = semantic.accentGreen,
+                            contentColor = Color.White
                         ),
                         modifier = Modifier
                             .height(50.dp)
@@ -358,8 +379,8 @@ fun KeypadScreen(
                     val callInteraction = remember { MutableInteractionSource() }
                     val isCallPressed by callInteraction.collectIsPressedAsState()
                     val callScale by animateFloatAsState(
-                        targetValue = if (isCallPressed) 0.95f else 1f,
-                        animationSpec = tween(100),
+                        targetValue = if (isCallPressed) 0.92f else 1f,
+                        animationSpec = tween(90),
                         label = "call_btn_scale"
                     )
                     val callEnabled = dialInput.isNotBlank() && isRegistered
@@ -368,9 +389,9 @@ fun KeypadScreen(
                         onClick = onCallClick,
                         enabled = callEnabled,
                         shape = CircleShape,
-                        color = if (callEnabled || !semantic.isDark) semantic.signalGreen else semantic.signalGreen.copy(alpha = 0.32f),
+                        color = if (callEnabled) semantic.accentGreen else semantic.accentGreen.copy(alpha = 0.30f),
                         contentColor = Color.White,
-                        shadowElevation = if (callEnabled) 2.dp else 0.dp,
+                        shadowElevation = if (callEnabled) 5.dp else 0.dp,
                         interactionSource = callInteraction,
                         modifier = Modifier
                             .size(callButtonSize)
@@ -381,8 +402,8 @@ fun KeypadScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Call,
                                 contentDescription = stringResource(R.string.action_call),
-                                tint = if (callEnabled || !semantic.isDark) Color.White else Color.White.copy(alpha = 0.65f),
-                                modifier = Modifier.size(26.dp)
+                                tint = if (callEnabled) Color.White else Color.White.copy(alpha = 0.6f),
+                                modifier = Modifier.size(27.dp)
                             )
                         }
                     }
@@ -420,7 +441,7 @@ private fun FrequentNumberCard(
 
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         color = semantic.glassSurface,
         border = BorderStroke(0.6.dp, semantic.cardBorder),
         interactionSource = interactionSource,
@@ -429,36 +450,36 @@ private fun FrequentNumberCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 12.dp),
+                .padding(horizontal = 6.dp, vertical = 9.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(34.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .background(semantic.accentGreen.copy(alpha = 0.28f)),
                 contentAlignment = Alignment.Center
             ) {
                 if (isName) {
                     Text(
                         text = item.title.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?",
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 } else {
                     Icon(
                         imageVector = Icons.Rounded.Person,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(20.dp)
+                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = item.title,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -466,13 +487,14 @@ private fun FrequentNumberCard(
                 textAlign = TextAlign.Center
             )
             if (isName) {
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(1.dp))
                 Text(
                     text = item.number,
                     style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.5.sp,
                         fontFeatureSettings = "tnum"
                     ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center
@@ -495,18 +517,20 @@ private fun DialPadKeyButton(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.95f else 1f,
-        animationSpec = tween(100),
+        targetValue = if (isPressed) 0.93f else 1f,
+        animationSpec = tween(80),
         label = "dial_key_scale_$digit"
     )
-    val digitFontSize = if (keySize < 56.dp) 21.sp else 24.sp
+    val digitFontSize = if (keySize < 56.dp) 22.sp else 26.sp
 
     Box(
         modifier = Modifier
             .size(keySize)
             .scale(scale)
+            .shadow(if (semantic.isDark) 1.dp else 2.dp, CircleShape, clip = false)
             .clip(CircleShape)
             .background(semantic.dialpadKeyBg)
+            .border(0.6.dp, semantic.cardBorder, CircleShape)
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = ripple(bounded = true),
@@ -532,9 +556,9 @@ private fun DialPadKeyButton(
             Text(
                 text = subLabel.ifEmpty { " " },
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 9.5.sp,
-                    letterSpacing = 0.8.sp,
-                    lineHeight = 11.sp
+                    fontSize = 9.sp,
+                    letterSpacing = 1.2.sp,
+                    lineHeight = 10.sp
                 ),
                 color = semantic.dialpadKeySubLabel
             )

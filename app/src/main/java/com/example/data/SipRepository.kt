@@ -134,6 +134,15 @@ class SipRepository(
     }
 
     fun makeCall(dialInput: String) = sipEngine.makeCall(dialInput)
+
+    private val keypadPrefs by lazy { context.getSharedPreferences("rm_caller_keypad", Context.MODE_PRIVATE) }
+
+    /** The most recently dialed number (survives app restarts), or "" if none. */
+    fun lastDialedNumber(): String = keypadPrefs.getString("last_dialed", "").orEmpty()
+
+    fun saveLastDialedNumber(number: String) {
+        keypadPrefs.edit().putString("last_dialed", number).apply()
+    }
     fun answerCall(callId: String) = sipEngine.answerIncomingCall(callId)
     fun declineCall(callId: String) = sipEngine.declineIncomingCall(callId)
     fun endCall(callId: String) = sipEngine.endCall(callId)

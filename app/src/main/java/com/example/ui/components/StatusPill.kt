@@ -94,15 +94,15 @@ fun SipStatusTopBar(
     }
 
     val balanceIconTint = when {
-        amarIpBalance.isLoggedIn && !amarIpBalance.balanceText.isNullOrBlank() -> MaterialTheme.colorScheme.primary
-        amarIpBalance.isRefreshing -> MaterialTheme.colorScheme.primary
+        amarIpBalance.isLoggedIn && !amarIpBalance.balanceText.isNullOrBlank() -> semantic.signalGreen
+        amarIpBalance.isRefreshing -> semantic.signalGreen
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 6.dp),
+            .padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -113,28 +113,28 @@ fun SipStatusTopBar(
         ) {
             Surface(
                 onClick = onOpenAccountLogin,
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                border = BorderStroke(0.8.dp, semantic.cardBorder),
+                shape = RoundedCornerShape(14.dp),
+                color = semantic.glassSurface,
+                border = BorderStroke(0.6.dp, semantic.cardBorder),
                 modifier = Modifier
-                    .heightIn(min = 48.dp)
+                    .heightIn(min = 36.dp)
                     .testTag("status_pill_button")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(8.dp)
+                            .size(7.dp)
                             .alpha(pulseAlpha)
                             .clip(CircleShape)
                             .background(dotColor)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(7.dp))
                     Text(
                         text = statusText,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Medium,
                         color = when (status.state) {
                             RegistrationState.REGISTERED -> MaterialTheme.colorScheme.onSurface
@@ -150,12 +150,12 @@ fun SipStatusTopBar(
 
         // Simple balance chip
         Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            border = BorderStroke(0.8.dp, semantic.cardBorder),
+            shape = RoundedCornerShape(14.dp),
+            color = semantic.glassSurface,
+            border = BorderStroke(0.6.dp, semantic.cardBorder),
             modifier = Modifier
-                .heightIn(min = 48.dp)
-                .clip(CircleShape)
+                .heightIn(min = 36.dp)
+                .clip(RoundedCornerShape(14.dp))
                 .combinedClickable(
                     onClick = onBalanceClick,
                     onLongClick = onBalanceLongClick
@@ -170,27 +170,27 @@ fun SipStatusTopBar(
                 .testTag("amarip_balance_badge")
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (amarIpBalance.isRefreshing) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(14.dp),
                         strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.primary
+                        color = semantic.signalGreen
                     )
                 } else {
                     Icon(
                         imageVector = Icons.Rounded.AccountBalanceWallet,
                         contentDescription = null,
                         tint = balanceIconTint,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(15.dp)
                     )
                 }
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = amarIpBalance.displayPillText,
-                    style = MaterialTheme.typography.labelLarge.copy(
+                    style = MaterialTheme.typography.labelMedium.copy(
                         fontFeatureSettings = "tnum"
                     ),
                     fontWeight = FontWeight.SemiBold,
@@ -203,13 +203,15 @@ fun SipStatusTopBar(
         // Clean console icon button
         IconButton(
             onClick = onOpenConsole,
-            modifier = Modifier.testTag("open_sip_console_button")
+            modifier = Modifier
+                .size(40.dp)
+                .testTag("open_sip_console_button")
         ) {
             Icon(
                 imageVector = Icons.Rounded.Terminal,
                 contentDescription = "SIP protocol logs",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(20.dp)
             )
         }
     }
