@@ -13,7 +13,9 @@ import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.media.ToneGenerator
+import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.PowerManager
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
@@ -69,6 +71,8 @@ class RtpAudioEngine(private val context: Context) {
     private var recTimerJob: Job? = null
     private var audioDispatcher: ExecutorCoroutineDispatcher? = null
     private var focusRequest: AudioFocusRequest? = null
+    private var callWakeLock: PowerManager.WakeLock? = null
+    private var callWifiLock: WifiManager.WifiLock? = null
 
     // Playback is decoupled from the mic-paced loop: the loop only enqueues, a dedicated urgent-audio
     // thread does the (blocking) AudioTrack writes, so a slow write can never delay mic capture / RTP sending.
@@ -187,7 +191,13 @@ class RtpAudioEngine(private val context: Context) {
             }
         }
 
-        fun pop(n: Int, nowMs: Long): ShortArray? = synchronized(lock) {
+        fun pop(n: Int, nowMs: Long, jitterMs: Double = 0.0): ShortArray? = synchronized(lock) {
+            // Follow the measured network jitter: depth ~ 2.5 x jitter + 40 ms, in whole 20 ms frames.
+            val wanted = ((((jitterMs * 2.5 + 40.0) * 8.0).toInt() + 159) / 160 * 160).coerceIn(MIN_TARGET, MAX_TARGET)
+            if (wanted > targetSamples) {
+                targetSamples = wanted
+                lastAdjustAtMs = nowMs
+            }
             if (!primed) {
                 if (data.size < targetSamples) return@synchronized null
                 primed = true
@@ -236,8 +246,8 @@ class RtpAudioEngine(private val context: Context) {
         }
 
         private companion object {
-            const val MIN_TARGET = 480  // 60 ms
-            const val MAX_TARGET = 960  // 120 ms
+            const val MIN_TARGET = 640  // 80 ms
+            const val MAX_TARGET = 1280 // 160 ms
         }
     }
 
@@ -543,6 +553,7 @@ class RtpAudioEngine(private val context: Context) {
         audioLoopJob = null
         audioDispatcher?.close()
         audioDispatcher = null
+        releaseCallLocks()
         speakerThread?.interrupt()
         speakerThread = null
         speakerQueue.clear()
@@ -645,6 +656,36 @@ class RtpAudioEngine(private val context: Context) {
         }
     }
 
+    /** Keeps the CPU awake and Wi-Fi out of power-save mode for the duration of a call (released in stopAllAudio). */
+    @Suppress("DEPRECATION")
+    private fun acquireCallLocks() {
+        runCatching {
+            if (callWakeLock == null) {
+                val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+                callWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "RMCaller:call")
+                    .apply { setReferenceCounted(false) }
+            }
+            callWakeLock?.let { if (!it.isHeld) it.acquire(4 * 60 * 60 * 1000L) }
+        }
+        runCatching {
+            if (callWifiLock == null) {
+                val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+                val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                } else {
+                    WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                }
+                callWifiLock = wm.createWifiLock(mode, "RMCaller:call").apply { setReferenceCounted(false) }
+            }
+            callWifiLock?.let { if (!it.isHeld) it.acquire() }
+        }
+    }
+
+    private fun releaseCallLocks() {
+        runCatching { callWakeLock?.let { if (it.isHeld) it.release() } }
+        runCatching { callWifiLock?.let { if (it.isHeld) it.release() } }
+    }
+
     private fun createRecorder(rate: Int): AudioRecord? {
         val minBuf = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (minBuf <= 0) return null
@@ -705,6 +746,7 @@ class RtpAudioEngine(private val context: Context) {
             return
         }
         isAudioRunning = true
+        acquireCallLocks()
         configureAudioSession(speakerOn)
 
         // Dedicated high-priority thread so the 20 ms audio deadline is not missed under CPU load.
@@ -757,6 +799,7 @@ class RtpAudioEngine(private val context: Context) {
             val silence = ShortArray(frameSamples)
             var firstTx = true
             var lastMicReopenAt = 0L
+            var statsTick = 0
 
             speakerQueue.clear()
             if (track != null) {
@@ -811,7 +854,7 @@ class RtpAudioEngine(private val context: Context) {
                 val now = System.currentTimeMillis()
                 val farFrames = HashMap<String, ShortArray>()
                 for (leg in activeLegs) {
-                    leg.jitter.pop(frameSamples, now)?.let { frame ->
+                    leg.jitter.pop(frameSamples, now, leg.jitterMs)?.let { frame ->
                         leg.hissGate.process(frame, frame.size)
                         farFrames[leg.callId] = frame
                     }
@@ -892,7 +935,12 @@ class RtpAudioEngine(private val context: Context) {
                     }
                 }
                 firstTx = false
-                publishStats()
+                // Publishing the stats every 20 ms re-created the call list and recomposed the UI 50x per second,
+                // which steals CPU from the audio thread. Twice a second is plenty.
+                if (++statsTick >= 25) {
+                    statsTick = 0
+                    publishStats()
+                }
 
                 val elapsed = System.currentTimeMillis() - frameStart
                 if (recorder == null || isMuted) {

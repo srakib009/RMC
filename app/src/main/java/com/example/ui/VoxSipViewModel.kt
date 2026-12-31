@@ -229,8 +229,44 @@ class VoxSipViewModel(private val repository: SipRepository) : ViewModel() {
         }
     }
 
+    // Add call -> the new call is merged into a conference automatically as soon as it is answered,
+    // so the user no longer has to find and press "Merge". The manual Merge button still works.
+    private var autoMergeArmed = false
+    private var autoMergeSawNewCall = false
+    private var autoMergeArmedAtMs = 0L
+
+    init {
+        viewModelScope.launch {
+            repository.calls.collect { calls -> handleAutoMerge(calls) }
+        }
+    }
+
+    private fun handleAutoMerge(calls: List<ActiveCallState>) {
+        if (!autoMergeArmed) return
+        val newCallPending = calls.any {
+            it.phase == com.example.sip.CallPhase.OUTGOING_DIALING ||
+                it.phase == com.example.sip.CallPhase.OUTGOING_RINGING ||
+                it.phase == com.example.sip.CallPhase.CONNECTING
+        }
+        if (newCallPending) {
+            autoMergeSawNewCall = true
+            return
+        }
+        val active = calls.count { it.phase == com.example.sip.CallPhase.ACTIVE }
+        val held = calls.count { it.phase == com.example.sip.CallPhase.ON_HOLD }
+        if (autoMergeSawNewCall) {
+            autoMergeArmed = false
+            if (active >= 1 && held >= 1) repository.mergeConference()
+        } else if (System.currentTimeMillis() - autoMergeArmedAtMs > 20_000L) {
+            autoMergeArmed = false // the call never started (e.g. dialing failed)
+        }
+    }
+
     fun dialAddedCall(target: String) {
         heldForAddCallIds = emptyList()
+        autoMergeArmed = true
+        autoMergeSawNewCall = false
+        autoMergeArmedAtMs = System.currentTimeMillis()
         placeCall(target)
     }
 
