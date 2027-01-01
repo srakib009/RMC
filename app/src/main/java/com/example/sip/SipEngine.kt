@@ -407,6 +407,7 @@ class SipEngine(
         val account = activeAccount
         val dialog = dialogs[callId] ?: return
         val callState = _calls.value.firstOrNull { it.callId == callId } ?: return
+        appendLog("SYS", "Call ended from THIS phone (hang up / app)", "")
 
         scope.launch {
             updateCallState(callId) { it.copy(phase = CallPhase.ENDING, statusNote = "Ending...") }
@@ -888,6 +889,7 @@ class SipEngine(
             "BYE" -> {
                 sendRawSip(SipProtocol.buildResponse(req, 200, "OK"), "200 OK (BYE)")
                 if (dialogs.containsKey(callId)) {
+                    appendLog("SYS", "Call ended by the OTHER side (BYE received)", "")
                     finishCall(callId, isMissed = false, statusCode = 200)
                 }
             }

@@ -231,7 +231,17 @@ private fun RmCallerAppRoot(viewModel: VoxSipViewModel) {
     // While a call is running: Back sends the app to the background (the call keeps going),
     // and the app may show over the lock screen so the call can be seen and controlled.
     val hasActiveCall = calls.isNotEmpty()
-    BackHandler(enabled = hasActiveCall) {
+    // Back minimizes the call screen to the normal app (the call keeps running and a green "return to call"
+    // strip appears above the bottom navigation). A second Back sends the app to the background.
+    var callScreenMinimized by remember { mutableStateOf(false) }
+    val hasRingingCall = calls.any { it.phase == com.example.sip.CallPhase.INCOMING_RINGING }
+    LaunchedEffect(hasActiveCall, hasRingingCall) {
+        if (!hasActiveCall || hasRingingCall) callScreenMinimized = false
+    }
+    BackHandler(enabled = hasActiveCall && !callScreenMinimized && !hasRingingCall) {
+        callScreenMinimized = true
+    }
+    BackHandler(enabled = hasActiveCall && (callScreenMinimized || hasRingingCall)) {
         (context as? android.app.Activity)?.moveTaskToBack(true)
     }
     DisposableEffect(hasActiveCall) {
@@ -441,6 +451,16 @@ private fun RmCallerAppRoot(viewModel: VoxSipViewModel) {
                 snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                 contentWindowInsets = WindowInsets.safeDrawing,
                 bottomBar = {
+                    androidx.compose.foundation.layout.Column {
+                    if (calls.isNotEmpty() && callScreenMinimized) {
+                        val primaryCall = calls.firstOrNull { it.phase == com.example.sip.CallPhase.ACTIVE } ?: calls.first()
+                        val secs = primaryCall.durationSeconds
+                        com.example.ui.components.ReturnToCallBar(
+                            title = if (calls.size > 1) "${primaryCall.peerDisplayName} (+${calls.size - 1})" else primaryCall.peerDisplayName,
+                            durationText = "%02d:%02d".format(secs / 60, secs % 60),
+                            onClick = { callScreenMinimized = false }
+                        )
+                    }
                     if (!useRail) {
                         val barItems = NAV_ITEMS.map {
                             BottomBarItem(
@@ -464,6 +484,7 @@ private fun RmCallerAppRoot(viewModel: VoxSipViewModel) {
                                 }
                             }
                         )
+                    }
                     }
                 }
             ) { innerPadding ->
@@ -672,7 +693,7 @@ private fun RmCallerAppRoot(viewModel: VoxSipViewModel) {
             }
 
             AnimatedVisibility(
-                visible = calls.isNotEmpty(),
+                visible = calls.isNotEmpty() && !callScreenMinimized,
                 enter = fadeIn() + slideInVertically(initialOffsetY = { it / 6 }),
                 exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 6 })
             ) {

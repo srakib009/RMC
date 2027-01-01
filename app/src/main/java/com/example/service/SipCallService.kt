@@ -160,10 +160,11 @@ class SipCallService : Service() {
             // Channel settings cannot change after creation, so a new channel id is used
             // to make the call notification fully visible on the lock screen.
             nm.deleteNotificationChannel(OLD_CHANNEL_ID)
+            nm.deleteNotificationChannel(PREVIOUS_CHANNEL_ID)
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 getString(R.string.call_service_channel_name),
-                NotificationManager.IMPORTANCE_LOW
+                NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
                 description = getString(R.string.call_service_channel_desc)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
@@ -197,6 +198,7 @@ class SipCallService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val caller = androidx.core.app.Person.Builder().setName(peerName).setImportant(true).build()
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_phone_call)
             .setContentTitle(peerName)
@@ -214,7 +216,8 @@ class SipCallService : Service() {
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(openIntent)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, getString(R.string.action_end_call), endIntent)
+            // Call style = the same look as a normal phone call: status-bar call chip, timer and a Hang up button.
+            .setStyle(NotificationCompat.CallStyle.forOngoingCall(caller, endIntent))
             .build()
     }
 
@@ -226,7 +229,8 @@ class SipCallService : Service() {
 
     companion object {
         private const val OLD_CHANNEL_ID = "rm_caller_active_calls"
-        private const val CHANNEL_ID = "rm_caller_active_calls_v2"
+        private const val PREVIOUS_CHANNEL_ID = "rm_caller_active_calls_v2"
+        private const val CHANNEL_ID = "rm_caller_active_calls_v3"
         private const val NOTIFICATION_ID = 4201
         const val ACTION_START = "com.example.action.START_CALL_SERVICE"
         const val ACTION_STOP = "com.example.action.STOP_CALL_SERVICE"

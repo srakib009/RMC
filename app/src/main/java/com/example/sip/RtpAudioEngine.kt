@@ -91,7 +91,13 @@ class RtpAudioEngine(private val context: Context) {
 
     private companion object {
         /** Hardware capture/playback rate. 16000 = filtered in-app to/from the 8 kHz codec domain; 8000 = legacy behaviour. */
-        const val IO_RATE_HZ = 16000
+        const val IO_RATE_HZ = 8000
+
+        /**
+         * false = the playback is written directly from the audio loop (the original, proven timing).
+         * true  = a separate speaker thread with a queue (experimental).
+         */
+        const val USE_SPEAKER_THREAD = false
     }
 
     @Volatile
@@ -246,8 +252,8 @@ class RtpAudioEngine(private val context: Context) {
         }
 
         private companion object {
-            const val MIN_TARGET = 640  // 80 ms
-            const val MAX_TARGET = 1280 // 160 ms
+            const val MIN_TARGET = 800  // 100 ms: 4G/Wi-Fi bursts of 40-80 ms are normal
+            const val MAX_TARGET = 1440 // 180 ms
         }
     }
 
@@ -800,9 +806,15 @@ class RtpAudioEngine(private val context: Context) {
             var firstTx = true
             var lastMicReopenAt = 0L
             var statsTick = 0
+            var lateLoops = 0
+            var maxLoopMs = 0L
+            var lastLoopLogAt = System.currentTimeMillis()
 
             speakerQueue.clear()
-            if (track != null) {
+            if (track != null && USE_SPEAKER_THREAD) {
+                // ~40 ms of silence as a cushion: a single late loop iteration no longer starves the speaker.
+                val lead = ShortArray(playBuf.size)
+                repeat(2) { runCatching { track.write(lead, 0, lead.size) } }
                 val writer = Thread({
                     runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO) }
                     try {
@@ -817,6 +829,12 @@ class RtpAudioEngine(private val context: Context) {
                 writer.isDaemon = true
                 speakerThread = writer
                 writer.start()
+            }
+
+            if (track != null && !USE_SPEAKER_THREAD) {
+                // ~40 ms of silence as a cushion so one late loop iteration does not starve the speaker.
+                val lead = ShortArray(playBuf.size)
+                repeat(2) { runCatching { track.write(lead, 0, lead.size) } }
             }
 
             while (isActive && isAudioRunning) {
@@ -877,10 +895,14 @@ class RtpAudioEngine(private val context: Context) {
                     } else {
                         farMix
                     }
-                    if (!speakerQueue.offer(out)) {
-                        speakerQueue.poll() // the live edge wins over stale audio
-                        droppedSpeakerFrames++
-                        speakerQueue.offer(out)
+                    if (USE_SPEAKER_THREAD) {
+                        if (!speakerQueue.offer(out)) {
+                            speakerQueue.poll() // the live edge wins over stale audio
+                            droppedSpeakerFrames++
+                            speakerQueue.offer(out)
+                        }
+                    } else {
+                        track.write(out, 0, out.size)
                     }
                 }
 
@@ -943,6 +965,19 @@ class RtpAudioEngine(private val context: Context) {
                 }
 
                 val elapsed = System.currentTimeMillis() - frameStart
+                if (elapsed > 35L) lateLoops++
+                if (elapsed > maxLoopMs) maxLoopMs = elapsed
+                val nowLog = System.currentTimeMillis()
+                if (nowLog - lastLoopLogAt >= 10_000L) {
+                    lastLoopLogAt = nowLog
+                    if (activeLegs.isNotEmpty()) {
+                        diagnosticLogger?.invoke(
+                            "Audio loop: late(>35ms)=$lateLoops max=${maxLoopMs}ms speaker-drops=$droppedSpeakerFrames"
+                        )
+                    }
+                    lateLoops = 0
+                    maxLoopMs = 0L
+                }
                 if (recorder == null || isMuted) {
                     // already delayed
                 } else if (elapsed < 18) {
