@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">RM Caller</string>
+    <string name="nav_keypad">Keypad</string>
+    <string name="nav_recents">Recents</string>
+    <string name="nav_contacts">Contacts</string>
+    <string name="nav_accounts">Accounts</string>
+    <string name="status_registered">Registered</string>
+    <string name="status_registering">Registering…</string>
+    <string name="status_offline">Offline</string>
+    <string name="status_error">Registration Error</string>
+    <string name="action_call">Call</string>
+    <string name="action_answer">Answer</string>
+    <string name="action_decline">Decline</string>
+    <string name="action_end_call">End Call</string>
+    <string name="action_mute">Mute</string>
+    <string name="action_unmute">Unmute</string>
+    <string name="action_speaker">Speaker</string>
+    <string name="action_earpiece">Earpiece</string>
+    <string name="action_bluetooth">Bluetooth</string>
+    <string name="action_hold">Hold</string>
+    <string name="action_resume">Resume</string>
+    <string name="action_keypad">Keypad</string>
+    <string name="action_record">Record</string>
+    <string name="action_stop_record">Stop Rec</string>
+    <string name="action_add_call">Add Call</string>
+    <string name="action_merge_calls">Merge Calls</string>
+    <string name="action_swap_calls">Swap</string>
+    <string name="action_add_account">Add SIP Account</string>
+    <string name="action_save_register">Save &amp; Register</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_register">Register</string>
+    <string name="action_unregister">Disconnect</string>
+    <string name="permission_mic_title">Microphone Permission Needed</string>
+    <string name="permission_mic_body">RM Caller needs microphone access for VoIP calls and call recording.</string>
+    <string name="permission_grant">Grant Access</string>
+    <string name="call_service_channel_name">RM Caller Active Calls</string>
+    <string name="call_service_channel_desc">Keeps active RM Caller SIP voice calls connected.</string>
+    <string name="call_notification_ongoing">Ongoing SIP Call</string>
+    <string name="call_notification_ringing">Ringing…</string>
+</resources>

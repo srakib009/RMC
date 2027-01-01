@@ -1,0 +1,6 @@
+{
+  "name": "RM Caller",
+  "description": "Lightweight standalone SIP and IP VoIP calling app with Glassmorphism UI, call recording, and conference calling.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
