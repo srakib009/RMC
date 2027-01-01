@@ -805,6 +805,7 @@ class RtpAudioEngine(private val context: Context) {
             val silence = ShortArray(frameSamples)
             var firstTx = true
             var lastMicReopenAt = 0L
+            var nextTickMs = System.currentTimeMillis()
             var statsTick = 0
             var lateLoops = 0
             var maxLoopMs = 0L
@@ -842,6 +843,7 @@ class RtpAudioEngine(private val context: Context) {
                 val activeLegs = legs.values.filter { !it.isHeld && it.remoteAddress != null && it.remotePort > 0 }
 
                 val nearPcm = if (recorder != null && !isMuted && recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                    nextTickMs = System.currentTimeMillis() // microphone-paced again
                     val read = recorder.read(micRaw, 0, micRaw.size)
                     if (read > 0) {
                         if (read < micRaw.size) java.util.Arrays.fill(micRaw, read, micRaw.size, 0.toShort())
@@ -862,7 +864,12 @@ class RtpAudioEngine(private val context: Context) {
                         silence
                     }
                 } else {
-                    delay(20)
+                    // Muted / no microphone: keep an exact 20 ms clock. A plain delay(20) plus the processing time made every
+                    // frame slightly longer than 20 ms, so the call sent fewer packets than expected and the jitter
+                    // buffer kept overflowing: audible as constant stuttering in both directions (worst in conferences).
+                    nextTickMs += 20L
+                    val wait = nextTickMs - System.currentTimeMillis()
+                    if (wait > 0L) delay(wait) else if (wait < -100L) nextTickMs = System.currentTimeMillis()
                     silence
                 }
                 if (isMuted) AudioLevels.postMicSilence() else AudioLevels.postMic(nearPcm, frameSamples)

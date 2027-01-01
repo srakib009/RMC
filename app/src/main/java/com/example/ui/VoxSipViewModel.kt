@@ -252,11 +252,18 @@ class VoxSipViewModel(private val repository: SipRepository) : ViewModel() {
             autoMergeSawNewCall = true
             return
         }
-        val active = calls.count { it.phase == com.example.sip.CallPhase.ACTIVE }
-        val held = calls.count { it.phase == com.example.sip.CallPhase.ON_HOLD }
+        // Merge as soon as two calls are connected. The first call may still be switching to "hold" at this
+        // moment, so ACTIVE and ON_HOLD both count (mergeConference() accepts both as well).
+        val mergeable = calls.count {
+            it.phase == com.example.sip.CallPhase.ACTIVE || it.phase == com.example.sip.CallPhase.ON_HOLD
+        }
         if (autoMergeSawNewCall) {
-            autoMergeArmed = false
-            if (active >= 1 && held >= 1) repository.mergeConference()
+            if (mergeable >= 2) {
+                autoMergeArmed = false
+                repository.mergeConference()
+            } else if (calls.size < 2) {
+                autoMergeArmed = false // the new call failed or was ended before it connected
+            }
         } else if (System.currentTimeMillis() - autoMergeArmedAtMs > 20_000L) {
             autoMergeArmed = false // the call never started (e.g. dialing failed)
         }
