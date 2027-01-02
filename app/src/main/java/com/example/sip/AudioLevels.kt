@@ -1,5 +1,6 @@
 package com.example.sip
 
+import android.os.SystemClock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,22 +21,40 @@ object AudioLevels {
     private var micSmooth = 0f
     private var speakerSmooth = 0f
 
+    // The meters used to push a new value every 20 ms (two state flows x 50/s), which made Compose redraw the
+    // call screen about 100 times per second and starved the audio threads. ~12 updates per second look the same.
+    private const val PUBLISH_INTERVAL_MS = 80L
+    private var lastMicPublishMs = 0L
+    private var lastSpeakerPublishMs = 0L
+
     /** Level of what I am saying (after processing, before sending). */
     fun postMic(buf: ShortArray, n: Int) {
         micSmooth = smooth(micSmooth, levelOf(buf, n))
-        _mic.value = micSmooth
+        val now = SystemClock.uptimeMillis()
+        if (now - lastMicPublishMs >= PUBLISH_INTERVAL_MS) {
+            lastMicPublishMs = now
+            _mic.value = micSmooth
+        }
     }
 
     /** Use while muted so the mic bar falls to zero. */
     fun postMicSilence() {
         micSmooth = smooth(micSmooth, 0f)
-        _mic.value = micSmooth
+        val now = SystemClock.uptimeMillis()
+        if (now - lastMicPublishMs >= PUBLISH_INTERVAL_MS) {
+            lastMicPublishMs = now
+            _mic.value = micSmooth
+        }
     }
 
     /** Level of the other party's voice (what is being played). */
     fun postSpeaker(buf: ShortArray, n: Int) {
         speakerSmooth = smooth(speakerSmooth, levelOf(buf, n))
-        _speaker.value = speakerSmooth
+        val now = SystemClock.uptimeMillis()
+        if (now - lastSpeakerPublishMs >= PUBLISH_INTERVAL_MS) {
+            lastSpeakerPublishMs = now
+            _speaker.value = speakerSmooth
+        }
     }
 
     fun reset() {

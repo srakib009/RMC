@@ -168,7 +168,7 @@ class SipRepository(
         loggedIn: Boolean,
         cookieHeader: String? = null,
         portalUrl: String? = null
-    ) = amarIpManager.onPortalPageEvaluated(balance, loggedIn, cookieHeader, portalUrl)
+    ) = amarIpManager.onPortalPageEvaluated(balance, loggedIn, cookieHeader, portalUrl, confirmed = true)
 
     suspend fun deleteCallLog(id: Long) = callLogDao.deleteById(id)
     suspend fun clearCallLogs() = callLogDao.clearAll()

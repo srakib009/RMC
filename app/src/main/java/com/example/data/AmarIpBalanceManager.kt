@@ -17,6 +17,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -56,6 +58,32 @@ class AmarIpBalanceManager(
     val state: StateFlow<AmarIpBalanceState> = _state.asStateFlow()
 
     private var hiddenWebView: WebView? = null
+
+    // A single "you are logged out" answer (a slow page, a redirect, one HTTP 401/403, a maintenance page) used to
+    // erase the saved session at once. Now the verdict must be confirmed by a second, separate check.
+    private var loggedOutStreak = 0
+    private var lastLoggedOutSignalAt = 0L
+    private var recheckJob: Job? = null
+
+    /** True once "logged out" was seen by two checks at least 10 seconds apart. */
+    private fun registerLoggedOutSignal(): Boolean {
+        val now = System.currentTimeMillis()
+        if (loggedOutStreak == 0 || now - lastLoggedOutSignalAt >= 10_000L) {
+            loggedOutStreak++
+            lastLoggedOutSignalAt = now
+        }
+        return loggedOutStreak >= 2
+    }
+
+    /** Keeps the saved session and balance untouched and looks again shortly. */
+    private fun deferLogoutAndRecheck() {
+        _state.value = _state.value.copy(isRefreshing = false, statusNote = "Rechecking session")
+        recheckJob?.cancel()
+        recheckJob = scope.launch {
+            delay(20_000L)
+            refreshBalanceInBackground()
+        }
+    }
     private var timeoutRunnable: Runnable? = null
     private val pendingEvalRunnables = mutableListOf<Runnable>()
 
@@ -112,6 +140,12 @@ class AmarIpBalanceManager(
                 val httpResult = fetchBalanceViaHttps(cookieHeader, startUrl)
                 when (httpResult) {
                     is HttpFetchResult.Parsed -> {
+                        if (httpResult.loggedIn) {
+                            loggedOutStreak = 0
+                        } else if (!registerLoggedOutSignal()) {
+                            deferLogoutAndRecheck()
+                            return@launch
+                        }
                         val finalBalance = httpResult.balance ?: if (httpResult.loggedIn) _state.value.balanceText else null
                         settingsStore.updateAmarIpBalance(
                             balance = finalBalance,
@@ -137,6 +171,10 @@ class AmarIpBalanceManager(
 
                     is HttpFetchResult.Unauthorized -> {
                         Log.w(TAG, "AmarIP HTTPS fetch unauthorized (HTTP ${httpResult.statusCode})")
+                        if (!registerLoggedOutSignal()) {
+                            deferLogoutAndRecheck()
+                            return@launch
+                        }
                         settingsStore.updateAmarIpBalance(balance = null, loggedIn = false)
                         _state.value = AmarIpBalanceState(
                             balanceText = null,
@@ -192,14 +230,22 @@ class AmarIpBalanceManager(
         refreshBalanceInBackground()
     }
 
+    /** @param confirmed true when the user is looking at the portal page himself (its answer is final). */
     fun onPortalPageEvaluated(
         balance: String?,
         loggedIn: Boolean,
         cookieHeader: String? = null,
-        portalUrl: String? = null
+        portalUrl: String? = null,
+        confirmed: Boolean = false
     ) {
         cancelTimeout()
         scope.launch {
+            if (loggedIn) {
+                loggedOutStreak = 0
+            } else if (!confirmed && !registerLoggedOutSignal()) {
+                deferLogoutAndRecheck()
+                return@launch
+            }
             val resolvedCookie = cookieHeader?.takeIf { it.isNotBlank() } ?: readLiveWebViewCookies()
             val safePortalUrl = portalUrl?.takeIf { u ->
                 val p = runCatching { Uri.parse(u) }.getOrNull()

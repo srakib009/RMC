@@ -1169,9 +1169,11 @@ class SipEngine(
     private fun startRingback(isIncoming: Boolean) {
         stopRingback()
         runCatching {
+            // 45 (of 100) made the ringing tone very quiet; use the full tone level. The loudness still follows the
+            // phone's call volume (volume buttons while it rings).
             val tg = ToneGenerator(
                 if (isIncoming) AudioManager.STREAM_RING else AudioManager.STREAM_VOICE_CALL,
-                45
+                ToneGenerator.MAX_VOLUME
             )
             ringbackTone = tg
             tg.startTone(ToneGenerator.TONE_SUP_RINGTONE)

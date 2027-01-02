@@ -998,53 +998,61 @@ class RtpAudioEngine(private val context: Context) {
         leg.recvJob?.cancel()
         leg.recvJob = scope.launch {
             val buf = ByteArray(1500)
-            while (isActive && !leg.socket.isClosed) {
-                runCatching {
-                    val packet = DatagramPacket(buf, buf.size)
-                    leg.socket.receive(packet)
-                    if (packet.length > 12 && !leg.isHeld) {
-                        val version = (buf[0].toInt() ushr 6) and 0x03
-                        if (version == 2) {
-                            val cc = buf[0].toInt() and 0x0F
-                            val pt = buf[1].toInt() and 0x7F
-                            val headerSize = 12 + cc * 4
-                            if (packet.length > headerSize && pt != 101) {
-                                val decoded = when {
-                                    pt == 0 -> G711Codec.decode(buf, headerSize, packet.length - headerSize, AudioCodec.PCMU)
-                                    pt == 8 -> G711Codec.decode(buf, headerSize, packet.length - headerSize, AudioCodec.PCMA)
-                                    leg.codec == AudioCodec.OPUS && pt == leg.payloadType -> {
-                                        leg.opusCodec?.decodeOpusTo8k(buf, headerSize, packet.length - headerSize)
+            // Incoming audio must not wait behind UI work: packets handled late become gaps in the speech.
+            val previousPriority = runCatching { Process.getThreadPriority(Process.myTid()) }
+                .getOrDefault(Process.THREAD_PRIORITY_DEFAULT)
+            runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO) }
+            try {
+                while (isActive && !leg.socket.isClosed) {
+                    runCatching {
+                        val packet = DatagramPacket(buf, buf.size)
+                        leg.socket.receive(packet)
+                        if (packet.length > 12 && !leg.isHeld) {
+                            val version = (buf[0].toInt() ushr 6) and 0x03
+                            if (version == 2) {
+                                val cc = buf[0].toInt() and 0x0F
+                                val pt = buf[1].toInt() and 0x7F
+                                val headerSize = 12 + cc * 4
+                                if (packet.length > headerSize && pt != 101) {
+                                    val decoded = when {
+                                        pt == 0 -> G711Codec.decode(buf, headerSize, packet.length - headerSize, AudioCodec.PCMU)
+                                        pt == 8 -> G711Codec.decode(buf, headerSize, packet.length - headerSize, AudioCodec.PCMA)
+                                        leg.codec == AudioCodec.OPUS && pt == leg.payloadType -> {
+                                            leg.opusCodec?.decodeOpusTo8k(buf, headerSize, packet.length - headerSize)
+                                        }
+                                        else -> null
                                     }
-                                    else -> null
-                                }
-                                if (decoded != null && decoded.isNotEmpty()) {
-                                    val nowRx = System.currentTimeMillis()
-                                    val seq = ((buf[2].toInt() and 0xFF) shl 8) or (buf[3].toInt() and 0xFF)
-                                    val ts = ((buf[4].toLong() and 0xFF) shl 24) or ((buf[5].toLong() and 0xFF) shl 16) or
-                                        ((buf[6].toLong() and 0xFF) shl 8) or (buf[7].toLong() and 0xFF)
-                                    if (leg.prevArrivalMs != 0L) {
-                                        val clock = if (pt == 0 || pt == 8) 8000.0 else 48000.0
-                                        val dArrival = (nowRx - leg.prevArrivalMs).toDouble()
-                                        val dTs = (ts - leg.prevTs).toInt().toDouble() * 1000.0 / clock
-                                        leg.jitterMs += (Math.abs(dArrival - dTs) - leg.jitterMs) / 16.0
+                                    if (decoded != null && decoded.isNotEmpty()) {
+                                        val nowRx = System.currentTimeMillis()
+                                        val seq = ((buf[2].toInt() and 0xFF) shl 8) or (buf[3].toInt() and 0xFF)
+                                        val ts = ((buf[4].toLong() and 0xFF) shl 24) or ((buf[5].toLong() and 0xFF) shl 16) or
+                                            ((buf[6].toLong() and 0xFF) shl 8) or (buf[7].toLong() and 0xFF)
+                                        if (leg.prevArrivalMs != 0L) {
+                                            val clock = if (pt == 0 || pt == 8) 8000.0 else 48000.0
+                                            val dArrival = (nowRx - leg.prevArrivalMs).toDouble()
+                                            val dTs = (ts - leg.prevTs).toInt().toDouble() * 1000.0 / clock
+                                            leg.jitterMs += (Math.abs(dArrival - dTs) - leg.jitterMs) / 16.0
+                                        }
+                                        leg.prevArrivalMs = nowRx
+                                        leg.prevTs = ts
+                                        leg.jitter.push(seq, decoded)
+                                        leg.lastRxAtMs = nowRx
+                                        leg.packetsReceived += 1
+                                    } else if (!leg.badPtLogged && pt != leg.payloadType && pt != 0 && pt != 8) {
+                                        leg.badPtLogged = true
+                                        diagnosticLogger?.invoke("RTP: received payload type $pt that does not match the negotiated codec (${leg.codec.name}/${leg.payloadType}); frames are being dropped")
                                     }
-                                    leg.prevArrivalMs = nowRx
-                                    leg.prevTs = ts
-                                    leg.jitter.push(seq, decoded)
-                                    leg.lastRxAtMs = nowRx
-                                    leg.packetsReceived += 1
-                                } else if (!leg.badPtLogged && pt != leg.payloadType && pt != 0 && pt != 8) {
-                                    leg.badPtLogged = true
-                                    diagnosticLogger?.invoke("RTP: received payload type $pt that does not match the negotiated codec (${leg.codec.name}/${leg.payloadType}); frames are being dropped")
-                                }
-                                if (!leg.firstRxLogged) {
-                                    leg.firstRxLogged = true
-                                    diagnosticLogger?.invoke("RTP: first packet received from ${packet.address?.hostAddress}:${packet.port}, PT=$pt")
+                                    if (!leg.firstRxLogged) {
+                                        leg.firstRxLogged = true
+                                        diagnosticLogger?.invoke("RTP: first packet received from ${packet.address?.hostAddress}:${packet.port}, PT=$pt")
+                                    }
                                 }
                             }
                         }
                     }
                 }
+            } finally {
+                runCatching { Process.setThreadPriority(previousPriority) }
             }
         }
     }
